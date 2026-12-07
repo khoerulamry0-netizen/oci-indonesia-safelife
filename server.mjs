@@ -580,14 +580,18 @@ function activeStatusFields(activeInfo) {
 }
 
 function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows) {
-  const clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'Nama Barang', 'Kedaluwarsa']);
+  let clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'SKU Name', 'Expired date']);
+  if (clusterHeaderIndex < 0) {
+    clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'Nama Barang', 'Kedaluwarsa']);
+  }
   if (clusterHeaderIndex < 0) throw new Error('Clustering Offline headers not found');
   const clusterHeader = clusteringRows[clusterHeaderIndex];
-  const clusterSku = columnIndex(clusterHeader, 'SKU ID');
-  const clusterName = columnIndex(clusterHeader, 'Nama Barang');
-  const clusterExpiry = columnIndex(clusterHeader, 'Kedaluwarsa');
-  const clusterAvailable = columnIndex(clusterHeader, 'Tersedia untuk Picking');
-  const clusterStatus = columnIndex(clusterHeader, 'Status');
+  const firstColumn = (...names) => names.map(name => columnIndex(clusterHeader, name)).find(idx => idx >= 0) ?? -1;
+  const clusterSku = firstColumn('SKU ID');
+  const clusterName = firstColumn('SKU Name', 'Nama Barang');
+  const clusterExpiry = firstColumn('Expired date', 'Kedaluwarsa');
+  const clusterAvailable = firstColumn('Ready Stock', 'Tersedia untuk Picking');
+  const clusterStatus = firstColumn('Safelife', 'Status');
   if ([clusterSku, clusterName, clusterExpiry, clusterAvailable].some(index => index < 0)) {
     throw new Error('Clustering Offline required columns not found');
   }
@@ -640,7 +644,7 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows) {
     const sku = String(row[clusterSku] ?? '').trim();
     const key = skuKey(sku);
     if (!key) continue;
-    if (normalized(row[clusterStatus]) === 'damage') continue;
+    if (clusterStatus >= 0 && normalized(row[clusterStatus]) === 'damage') continue;
     const qty = parseIndonesianNumber(row[clusterAvailable]);
     if (!Number.isFinite(qty) || qty <= 0) continue;
     const salesInfo = salesBySku.get(key);
