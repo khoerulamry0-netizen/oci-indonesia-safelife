@@ -17,7 +17,7 @@ function fetchWithTimeout(url, opts = {}) {
 const spreadsheetId = '1RpLHOzhQd58zO2NvIoubybaHiXNavWGczVOa5fzS-m0';
 const clusteringOfflineGid = '211915398';
 const monthlySalesGid = '953675285';
-const activeSkuOfflineGid = '963622879';  // Tab "active sku offline"
+const activeSkuOfflineGid = '963622879';  // Tab "Active SKU offline"
 const onlineSpreadsheetId = '1Sc4y1_fIfWSIYarB_dasBIP4TO0EjBlnzZ09ted62UU';
 const onlineSummaryGid = '1008501005';
 const masterCostGid = '686994777';
@@ -25,7 +25,7 @@ const onlineParetoGid = '1197311588';
 const onlineForecastGid = '1008501006'; // Tab "Additional Qty Forecast online"
 const activeSkuOnlineGid = '286827248'; // Tab "ACTIVE SKU ONLINE"
 const onlineSkuCategorySheetName = 'SKU CATEGORY';
-const inTheWayGid = '1732356964'; // Tab "In the way" (online spreadsheet), split by Warehouse
+const inTheWayGid = '1732356964'; // Tab "IN THE WAY STOCK" (online spreadsheet), split by Warehouse
 const offlineParetoGid = '616754166';
 const offlineForecastGid = '2026112701'; // Tab "Additional Qty Forecast offline"
 const contentTypes = {
@@ -354,7 +354,7 @@ function buildMasterCostMap(rows) {
 }
 
 function buildSkuCategoryMap(rows) {
-  const headerIndex = requireHeader(rows, ['SKU ID', 'Category'], 'SKU CATEGORY');
+  const headerIndex = requireHeader(rows, ['SKU ID', 'Category'], 'SKU Category');
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU ID');
   const categoryIndex = columnIndex(header, 'Category');
@@ -622,7 +622,7 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
   if (clusterHeaderIndex < 0) {
     clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'Nama Barang', 'Kedaluwarsa']);
   }
-  if (clusterHeaderIndex < 0) requireHeader(clusteringRows, ['SKU ID', 'SKU Name', 'Expired date'], 'Clustering');
+  if (clusterHeaderIndex < 0) requireHeader(clusteringRows, ['SKU ID', 'SKU Name', 'Expired date'], 'Clustering Offline New');
   const clusterHeader = clusteringRows[clusterHeaderIndex];
   const firstColumn = (...names) => names.map(name => columnIndex(clusterHeader, name)).find(idx => idx >= 0) ?? -1;
   const clusterSku = firstColumn('SKU ID');
@@ -631,17 +631,17 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
   const clusterAvailable = firstColumn('Ready Stock', 'Tersedia untuk Picking');
   const clusterStatus = firstColumn('Safelife', 'Status');
   if (clusterAvailable < 0) {
-    throw new SheetError('Tab "Clustering": columns not found: Ready Stock', { code: 'missing_columns', tab: 'Clustering', columns: ['Ready Stock'] });
+    throw new SheetError('Tab "Clustering Offline New": columns not found: Ready Stock', { code: 'missing_columns', tab: 'Clustering Offline New', columns: ['Ready Stock'] });
   }
-  if (clusterStatus < 0) addIssue(issues, { code: 'missing_column', tab: 'Clustering', column: 'Safelife' });
+  if (clusterStatus < 0) addIssue(issues, { code: 'missing_column', tab: 'Clustering Offline New', column: 'Safelife' });
 
-  const salesHeaderIndex = requireHeader(salesRows, ['SKU', 'PRODUCT DESCRIPTION'], 'Monthly sales');
+  const salesHeaderIndex = requireHeader(salesRows, ['SKU', 'PRODUCT DESCRIPTION'], 'Stock cover offline');
   const salesHeader = salesRows[salesHeaderIndex];
   const salesSku = columnIndex(salesHeader, 'SKU');
   const salesName = columnIndex(salesHeader, 'PRODUCT DESCRIPTION');
-  const salesMonthlyAvg = optionalColumn(salesHeader, 'Monthly AVG', 'Monthly sales', issues);
-  const salesOosFilter = optionalColumn(salesHeader, 'OOS FILTER', 'Monthly sales', issues);
-  const salesSwcNote = optionalColumn(salesHeader, 'SWC NOTE', 'Monthly sales', issues);
+  const salesMonthlyAvg = optionalColumn(salesHeader, 'Monthly AVG', 'Stock cover offline', issues);
+  const salesOosFilter = optionalColumn(salesHeader, 'OOS FILTER', 'Stock cover offline', issues);
+  const salesSwcNote = optionalColumn(salesHeader, 'SWC NOTE', 'Stock cover offline', issues);
   const salesDataRows = salesRows.slice(salesHeaderIndex + 1).filter(row => String(row[salesSku] ?? '').trim());
   const closedMonthColumns = filledClosedMonthColumns(salesHeader, salesDataRows);
   const minHistoryMonths = Math.min(3, closedMonthColumns.length);
@@ -770,7 +770,7 @@ async function loadOfflineData() {
   const issues = [...inTheWay.issues];
   const { minHistoryMonths, ...payload } = buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues);
   const costs = buildMasterCostMap(costRows);
-  const pareto = buildParetoMap(paretoRows, 'Pareto offline', issues);
+  const pareto = buildParetoMap(paretoRows, 'PARETO OFFLINE', issues);
   const forecast = buildOfflineForecastMap(forecastRows, issues);
   const today = jakartaDay();
   payload.forecastParams = forecast.params;

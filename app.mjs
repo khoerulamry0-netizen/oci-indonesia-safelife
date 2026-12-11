@@ -72,7 +72,8 @@ const translations = {
     urgent_expiry_detail: 'pcs · estimasi FEFO',
     incomplete_sales: 'Data sales belum lengkap',
     inventory_title: 'Daftar stok',
-    inventory_description: 'Online memakai 13 minggu shipment terakhir yang sudah tutup, status SKU dari tab ACTIVE SKU ONLINE, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast online. Offline membaca tab CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE dari tab Stock cover offline, status Pareto dari tab PARETO OFFLINE, Status Barang & Provisi dari tab Active SKU offline, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast offline. Cost kedua channel dipetakan dari tab Master Cost. Qty in the way dibaca dari tab In the way (ID PMA warehouse untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.',
+    inventory_description: '<strong>Online:</strong> stok, tanggal ED dan rata-rata sales 13 minggu dari tab SWC Online; status SKU dari tab ACTIVE SKU ONLINE; status Pareto dari tab PARETO STATUS; kategori dari tab SKU Category; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast online.<br><strong>Offline:</strong> stok dan ED dari tab Clustering Offline New; Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline; status Pareto dari tab PARETO OFFLINE; Status Barang &amp; Provisi dari tab Active SKU offline; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast offline.<br><strong>Kedua channel:</strong> cost dari tab Master Cost; Qty in the way dari tab IN THE WAY STOCK (warehouse ID PMA untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.',
+    footer_note: 'Data dibaca langsung dari Google Sheets Online dan Offline dan diperbarui otomatis setiap 5 menit. Daftar tab sumber dan cara hitungnya ada di Metodologi.',
     search_label: 'Cari SKU atau nama produk',
     search_placeholder: 'Cari SKU / produk…',
     online: 'Online',
@@ -123,9 +124,9 @@ const translations = {
     provision_value_label: 'Nilai provisi',
     first_arrival_label: 'Tanggal pertama datang',
     oos_filter: 'OOS Filter',
-    oos_available_only: 'Stok tersedia (default)',
+    oos_available_only: 'Stok tersedia',
     oos_only: 'OOS (Stok habis)',
-    oos_all: 'Semua (Tersedia + OOS)',
+    oos_all: 'Tersedia + OOS',
     oos_status: 'Stok habis (OOS)',
     oos_tag: 'OOS',
     swc_note_filter: 'SWC Note',
@@ -258,6 +259,7 @@ const translations = {
     fc_sheet_qty: 'Additional Qty (sheet)',
     fc_after_itw: 'Sisa order setelah in the way',
     itw_all: 'Semua SKU',
+    filter_all: 'Semua',
     itw_yes: 'Ada qty in the way',
     itw_zero_stock: 'Stok 0, ada qty in the way',
     itw_no: 'Tidak ada qty in the way',
@@ -339,7 +341,8 @@ const translations = {
     urgent_expiry_detail: 'pcs · FEFO estimate',
     incomplete_sales: 'Incomplete sales data',
     inventory_title: 'Inventory list',
-    inventory_description: 'Online uses the latest 13 closed shipment weeks, SKU active status from ACTIVE SKU ONLINE, and active-only restock planning from the Additional Qty Forecast online tab. Offline reads CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE from the Stock cover offline tab, Pareto status from the PARETO OFFLINE tab, Item & Provision status from the Active SKU offline tab, and active-only restock planning from the Additional Qty Forecast offline tab. Cost for both channels is mapped from the Master Cost tab. Qty in the way comes from the In the way tab (ID PMA warehouse for Online, offline warehouse for Offline). Additional Qty is reduced by Qty in the way.',
+    inventory_description: '<strong>Online:</strong> stock, expiry dates and 13-week average sales from the SWC Online tab; SKU status from ACTIVE SKU ONLINE; Pareto status from PARETO STATUS; category from SKU Category; restock planning (active SKUs only) from Additional Qty Forecast online.<br><strong>Offline:</strong> stock and expiry from the Clustering Offline New tab; Monthly AVG, OOS FILTER &amp; SWC NOTE from Stock cover offline; Pareto status from PARETO OFFLINE; Item &amp; Provision status from Active SKU offline; restock planning (active SKUs only) from Additional Qty Forecast offline.<br><strong>Both channels:</strong> cost from the Master Cost tab; Qty in the way from IN THE WAY STOCK (ID PMA warehouse for Online, offline warehouse for Offline). Additional Qty is reduced by Qty in the way.',
+    footer_note: 'Data is read directly from the Online and Offline Google Sheets and refreshes automatically every 5 minutes. The source tabs and calculations are listed under Methodology.',
     search_label: 'Search SKU or product name',
     search_placeholder: 'Search SKU / product…',
     online: 'Online',
@@ -392,7 +395,7 @@ const translations = {
     oos_filter: 'OOS Filter',
     oos_available_only: 'Stock available (default)',
     oos_only: 'OOS (Out of stock)',
-    oos_all: 'All (Available + OOS)',
+    oos_all: 'Available + OOS',
     oos_status: 'Out of stock (OOS)',
     oos_tag: 'OOS',
     swc_note_filter: 'SWC Note',
@@ -525,6 +528,7 @@ const translations = {
     fc_sheet_qty: 'Additional Qty (sheet)',
     fc_after_itw: 'Remaining order after in the way',
     itw_all: 'All SKUs',
+    filter_all: 'All',
     itw_yes: 'Has qty in the way',
     itw_zero_stock: 'Zero stock, has qty in the way',
     itw_no: 'No qty in the way',
@@ -1190,7 +1194,7 @@ function updateSkuCategoryOptions() {
   skuCategoryFilter.replaceChildren();
   const allOption = document.createElement('option');
   allOption.value = '';
-  allOption.textContent = t('all_sku_categories');
+  allOption.textContent = t('filter_all');
   skuCategoryFilter.append(allOption);
   for (const category of categories) {
     const option = document.createElement('option');
@@ -1215,7 +1219,7 @@ function updateSwcNoteOptions() {
   swcNoteFilter.replaceChildren();
   const allOption = document.createElement('option');
   allOption.value = '';
-  allOption.textContent = t('all_swc_notes');
+  allOption.textContent = t('filter_all');
   swcNoteFilter.append(allOption);
   for (const note of notes) {
     const option = document.createElement('option');
@@ -1248,7 +1252,7 @@ function updateProvisionFilterOptions() {
     option.textContent = label;
     provisionFilter.append(option);
   };
-  addOpt('', t('all_provisions'));
+  addOpt('', t('filter_all'));
   const hasHitOption = statuses.some(isSubjectToProvision);
   if (hasHitOption) {
     addOpt('__KENA_PROVISI__', t('provision_all_hit'));
@@ -1324,7 +1328,7 @@ function updateForecastStatusOptions() {
     option.textContent = label;
     forecastStatusFilter.append(option);
   };
-  addOpt('', t('all_forecast_status'));
+  addOpt('', t('filter_all'));
   if (scope.some(isRestockForecast) && channel !== 'Offline') {
     addOpt('__NEED_RESTOCK__', t('fc_all_restock'));
   }
@@ -2116,7 +2120,7 @@ function buildSkuSummaryText(record) {
   return lines.join('\n');
 }
 
-function addDrawerKpi(grid, label, value, toneClass = '') {
+function addDrawerKpi(grid, label, value, toneClass = '', subText = '', subClass = '') {
   const card = document.createElement('div');
   card.className = 'drawer-kpi';
   const dt = document.createElement('span');
@@ -2126,6 +2130,12 @@ function addDrawerKpi(grid, label, value, toneClass = '') {
   dd.className = 'drawer-kpi-value' + (toneClass ? ' ' + toneClass : '');
   dd.textContent = value;
   card.append(dt, dd);
+  if (subText) {
+    const sub = document.createElement('span');
+    sub.className = 'drawer-kpi-sub' + (subClass ? ' ' + subClass : '');
+    sub.textContent = subText;
+    card.append(sub);
+  }
   grid.append(card);
 }
 
@@ -2183,10 +2193,14 @@ function openSkuDrawer(record, triggerEl = null) {
   addDrawerKpi(
     kpiGrid,
     t('available_stock').replace('<br>', ' '),
-    number.format(record.stock) + ' pcs' + (record.risk !== null ? ' · ' + number.format(record.risk) + ' ' + t('batch_risk') : ''),
-    record.risk > 0 ? 'is-qty-risk' : '',
+    number.format(record.stock) + ' pcs',
+    '',
+    record.risk !== null ? number.format(record.risk) + ' pcs ' + t('batch_risk') : '',
+    record.risk > 0 ? 'is-risk' : '',
   );
-  addDrawerKpi(kpiGrid, t('in_the_way'), record.inTheWayQty > 0 ? number.format(record.inTheWayQty) + ' pcs' : '—', record.inTheWayQty > 0 ? 'is-itw' : '');
+  if (record.inTheWayQty > 0) {
+    addDrawerKpi(kpiGrid, t('in_the_way'), number.format(record.inTheWayQty) + ' pcs', 'is-itw');
+  }
   if (record.channel === 'Offline' && (record.provisionStatus || Number.isFinite(record.provisionValue))) {
     addDrawerKpi(kpiGrid, t('provision_filter'), record.provisionStatus || '—');
     addDrawerKpi(

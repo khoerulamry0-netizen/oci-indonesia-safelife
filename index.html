@@ -200,7 +200,7 @@
             <label class="filter-field">
               <span data-i18n="risk_status">Status risiko</span>
               <select id="risk-filter">
-                <option value="" data-i18n="all_status">Semua status</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="at-risk" data-i18n="at_risk">Berisiko expired</option>
                 <option value="expired" data-i18n="expired_stock">Stok sudah expired</option>
                 <option value="clear" data-i18n="no_risk_estimate">Tidak ada estimasi risiko</option>
@@ -212,7 +212,7 @@
             <label class="filter-field">
               <span data-i18n="expiry_urgency">Risiko ED</span>
               <select id="urgency-filter">
-                <option value="" data-i18n="all_expiry_risk">Semua risiko ED</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="30" data-i18n="risk_within_30_days">Risiko ≤ 30 hari</option>
                 <option value="60" data-i18n="risk_within_60_days">Risiko ≤ 60 hari</option>
                 <option value="90" data-i18n="risk_within_90_days">Risiko ≤ 90 hari</option>
@@ -223,7 +223,7 @@
             <label class="filter-field">
               <span data-i18n="expiry_range">Rentang ED</span>
               <select id="expiry-range-filter">
-                <option value="" data-i18n="all_expiry">Semua ED</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="0-30" data-i18n="expiry_0_30">≤ 30 hari</option>
                 <option value="0-90" data-i18n="expiry_0_90">≤ 90 hari</option>
                 <option value="0-180" data-i18n="expiry_0_180">≤ 180 hari</option>
@@ -237,7 +237,7 @@
             <label class="filter-field">
               <span data-i18n="stock_cover_filter">Stock cover</span>
               <select id="stock-cover-filter">
-                <option value="" data-i18n="all_stock_cover">Semua cover</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="0-30" data-i18n="cover_0_30">≤ 30 hari</option>
                 <option value="31-90" data-i18n="cover_31_90">31–90 hari</option>
                 <option value="91-180" data-i18n="cover_91_180">91–180 hari</option>
@@ -249,14 +249,14 @@
             <label id="sku-category-picker" class="filter-field">
               <span data-i18n="sku_category_filter">Kategori SKU</span>
               <select id="sku-category-filter">
-                <option value="" data-i18n="all_sku_categories">Semua kategori</option>
+                <option value="" data-i18n="filter_all">Semua</option>
               </select>
             </label>
 
             <label id="sku-status-picker" class="filter-field">
               <span data-i18n="sku_status_filter">Status SKU</span>
               <select id="sku-status-filter">
-                <option value="" data-i18n="all_status">Semua status</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="active" data-i18n="active_sku_only">Active &amp; New</option>
                 <option value="ACTIVE" data-i18n="status_active_exact">Active</option>
                 <option value="NEW" data-i18n="status_new_sku">New SKU</option>
@@ -269,37 +269,37 @@
             <label id="oos-filter-picker" class="filter-field" hidden>
               <span data-i18n="oos_filter">OOS Filter</span>
               <select id="oos-filter" disabled>
-                <option value="" data-i18n="oos_available_only">Stok tersedia (default)</option>
+                <option value="" data-i18n="oos_available_only">Stok tersedia</option>
                 <option value="OOS" data-i18n="oos_only">OOS (Stok habis)</option>
-                <option value="ALL" data-i18n="oos_all">Semua (Tersedia + OOS)</option>
+                <option value="ALL" data-i18n="oos_all">Tersedia + OOS</option>
               </select>
             </label>
 
             <label id="swc-note-picker" class="filter-field" hidden>
               <span data-i18n="swc_note_filter">SWC Note</span>
               <select id="swc-note-filter" disabled>
-                <option value="" data-i18n="all_swc_notes">Semua SWC Note</option>
+                <option value="" data-i18n="filter_all">Semua</option>
               </select>
             </label>
 
             <label id="provision-filter-picker" class="filter-field" hidden>
               <span data-i18n="provision_filter">Status Provisi</span>
               <select id="provision-filter" disabled>
-                <option value="" data-i18n="all_provisions">Semua status provisi</option>
+                <option value="" data-i18n="filter_all">Semua</option>
               </select>
             </label>
 
             <label id="forecast-status-picker" class="filter-field">
               <span data-i18n="forecast_status_filter">Status Forecast</span>
               <select id="forecast-status-filter">
-                <option value="" data-i18n="all_forecast_status">Semua status forecast</option>
+                <option value="" data-i18n="filter_all">Semua</option>
               </select>
             </label>
 
             <label class="filter-field">
               <span data-i18n="risk_value_filter">Nilai risiko</span>
               <select id="risk-value-filter">
-                <option value="" data-i18n="all_risk_value">Semua nilai</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="under-1m" data-i18n="risk_under_1m">&lt; IDR 1 juta</option>
                 <option value="1m-10m" data-i18n="risk_1m_10m">IDR 1–10 juta</option>
                 <option value="over-10m" data-i18n="risk_over_10m">&gt; IDR 10 juta</option>
@@ -310,7 +310,7 @@
             <label class="filter-field">
               <span data-i18n="sales_velocity">Kecepatan sales</span>
               <select id="sales-velocity-filter">
-                <option value="" data-i18n="all_sales_velocity">Semua kecepatan</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="high" data-i18n="sales_high">Tinggi</option>
                 <option value="medium" data-i18n="sales_medium">Sedang</option>
                 <option value="low" data-i18n="sales_low">Rendah</option>
@@ -322,7 +322,7 @@
             <label class="filter-field">
               <span data-i18n="pareto">Pareto</span>
               <select id="pareto-filter">
-                <option value="" data-i18n="all_status">Semua status</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="Pareto 80%" data-i18n="pareto_80">Pareto 80%</option>
                 <option value="Non Pareto" data-i18n="non_pareto">Non Pareto</option>
                 <option value="Tidak ada penjualan" data-i18n="no_sales">Tidak ada penjualan</option>
@@ -332,7 +332,7 @@
             <label class="filter-field">
               <span data-i18n="in_the_way">Qty in the way</span>
               <select id="itw-filter">
-                <option value="" data-i18n="itw_all">Semua SKU</option>
+                <option value="" data-i18n="filter_all">Semua</option>
                 <option value="yes" data-i18n="itw_yes">Ada qty in the way</option>
                 <option value="zero-stock" data-i18n="itw_zero_stock">Stok 0, ada qty in the way</option>
                 <option value="no" data-i18n="itw_no">Tidak ada qty in the way</option>
@@ -405,7 +405,7 @@
     </section>
 
     <footer class="page-footer">
-      <p class="footer-note" data-i18n="inventory_description">Online memakai 13 minggu shipment terakhir yang sudah tutup, status SKU dari tab ACTIVE SKU ONLINE, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast online. Offline membaca tab CLUSTERING OFFLINE, Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline, status Pareto dari tab PARETO OFFLINE, Status Barang &amp; Provisi dari tab Active SKU offline, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast offline. Cost kedua channel dipetakan dari tab Master Cost. Qty in the way dibaca dari tab In the way (ID PMA warehouse untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.</p>
+      <p class="footer-note" data-i18n="footer_note">Data dibaca langsung dari Google Sheets Online dan Offline dan diperbarui otomatis setiap 5 menit. Daftar tab sumber dan cara hitungnya ada di Metodologi.</p>
       <button type="button" id="method-open-footer" class="footer-link" data-i18n="method_title">Cara estimasi risiko expired</button>
     </footer>
   </main>
@@ -424,7 +424,7 @@
       <div class="dialog-body">
         <div class="method-block">
           <h3 data-i18n="data_sources_title">Sumber data</h3>
-          <p data-i18n="inventory_description">Online memakai 13 minggu shipment terakhir yang sudah tutup, status SKU dari tab ACTIVE SKU ONLINE, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast online. Offline membaca tab CLUSTERING OFFLINE, Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline, status Pareto dari tab PARETO OFFLINE, Status Barang &amp; Provisi dari tab Active SKU offline, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast offline. Cost kedua channel dipetakan dari tab Master Cost. Qty in the way dibaca dari tab In the way (ID PMA warehouse untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.</p>
+          <p data-i18n="inventory_description"><strong>Online:</strong> stok, tanggal ED dan rata-rata sales 13 minggu dari tab SWC Online; status SKU dari tab ACTIVE SKU ONLINE; status Pareto dari tab PARETO STATUS; kategori dari tab SKU Category; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast online.<br><strong>Offline:</strong> stok dan ED dari tab Clustering Offline New; Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline; status Pareto dari tab PARETO OFFLINE; Status Barang &amp; Provisi dari tab Active SKU offline; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast offline.<br><strong>Kedua channel:</strong> cost dari tab Master Cost; Qty in the way dari tab IN THE WAY STOCK (warehouse ID PMA untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.</p>
         </div>
         <div class="method-block">
           <h3 data-i18n="batch_method_title">Estimasi per batch</h3>
