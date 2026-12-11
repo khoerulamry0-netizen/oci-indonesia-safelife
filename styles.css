@@ -1490,13 +1490,13 @@ tbody tr.is-clickable:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 9999px;
   background: var(--surface-muted);
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -2336,6 +2336,12 @@ tbody tr:hover td.cover-cell {
   .quick-filters-wrap { order: 3; flex-basis: 100%; }
 }
 
+@media (min-width: 671px) and (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stats > .stat { grid-column: span 2; }
+  .stats > .stat:nth-last-child(-n + 2) { grid-column: span 3; }
+}
+
 @media (max-width: 860px) {
   .insights-strip { grid-template-columns: 1fr; }
   .quick-filters-wrap { order: 3; flex-basis: 100%; }
@@ -2378,9 +2384,26 @@ tbody tr:hover td.cover-cell {
 
   .topbar-meta {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 6px;
     padding-top: 6px;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* One header row on every phone: the sync label shortens with … if space runs out */
+  .sync-pill {
+    display: block;
+    min-width: 0;
+    margin-right: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sync-pill::before {
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: 1px;
   }
 
   .source-pill {
@@ -2392,19 +2415,39 @@ tbody tr:hover td.cover-cell {
   }
 
   .icon-pill {
-    width: 30px;
-    height: 30px;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
     padding: 0;
     justify-content: center;
   }
 
   .language-switch {
-    height: 30px;
+    flex-shrink: 0;
+    height: 36px;
   }
 
   .language-switch button {
-    height: 24px;
+    height: 30px;
+    min-width: 34px;
     padding: 0 8px;
+  }
+
+  .insight-legend {
+    gap: 0 14px;
+  }
+
+  .insight-legend li,
+  .insight-legend-btn {
+    min-height: 36px;
+  }
+
+  .insight-legend-btn {
+    margin: 0 -6px;
+  }
+
+  .footer-link {
+    padding-block: 10px;
   }
 
   /* Workspace Bar */
