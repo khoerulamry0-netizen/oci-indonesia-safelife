@@ -789,7 +789,10 @@ function buildInTheWayMap(rows, channel) {
   const skuIndex = columnIndex(header, 'Inventory SKU Number');
   const warehouseIndex = columnIndex(header, 'Warehouse');
   const qtyIndex = columnIndex(header, 'In the way');
+  const nameIndex = columnIndex(header, 'English Name');
   const map = new Map();
+  map.names = new Map();
+  map.skus = new Map();
   for (const row of rows.slice(headerIndex + 1)) {
     const sku = skuKey(row[skuIndex]);
     if (!sku) continue;
@@ -799,6 +802,9 @@ function buildInTheWayMap(rows, channel) {
     const qty = parseIndonesianNumber(row[qtyIndex]);
     if (!Number.isFinite(qty) || qty <= 0) continue;
     map.set(sku, (map.get(sku) ?? 0) + qty);
+    const name = nameIndex >= 0 ? String(row[nameIndex] ?? '').trim() : '';
+    if (name && !map.names.has(sku)) map.names.set(sku, name);
+    if (!map.skus.has(sku)) map.skus.set(sku, String(row[skuIndex] ?? '').trim());
   }
   return map;
 }
@@ -839,9 +845,10 @@ function applyInTheWayToForecast(fc, inTheWayQty) {
 }
 
 // Builds the Online inventory rows straight from the "SWC Online" tab.
-// Only SKUs with stock > 0 are included. Expiry batches come from the
+// SKUs with stock > 0 are included, plus SKUs with stock 0 that have qty in the way.
+// SKUs that are only in the "In the way" tab get a minimal row built from that tab. Expiry batches come from the
 // "Semua tanggal ED dan qty" column, e.g. "29/03/2027 (1 pcs) · 08/01/2028 (1 pcs)".
-function buildOnlineInventoryRows(rows, today = jakartaDay()) {
+function buildOnlineInventoryRows(rows, inTheWay = new Map(), today = jakartaDay()) {
   const headerIndex = findHeader(rows, ['SKU', 'Nama produk', 'Stok (pcs)', 'Semua tanggal ED dan qty']);
   if (headerIndex < 0) throw new Error('SWC Online inventory headers not found');
   const header = rows[headerIndex];
@@ -859,7 +866,8 @@ function buildOnlineInventoryRows(rows, today = jakartaDay()) {
     const sku = String(row[skuIndex] ?? '').trim();
     if (!sku || seen.has(skuKey(sku))) continue;
     const stock = parseIndonesianNumber(row[stockIndex]);
-    if (!Number.isFinite(stock) || stock <= 0) continue;
+    const hasInTheWay = inTheWay.get(skuKey(sku)) > 0;
+    if (!Number.isFinite(stock) || stock < 0 || (stock === 0 && !hasInTheWay)) continue;
     seen.add(skuKey(sku));
     const expiries = [];
     const batchPattern = /(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\(([\d.,]+)\s*pcs\)/g;
@@ -889,6 +897,21 @@ function buildOnlineInventoryRows(rows, today = jakartaDay()) {
       incomplete: status === 'data sales belum lengkap',
     });
   }
+  for (const [key, qty] of inTheWay) {
+    if (seen.has(key) || !(qty > 0)) continue;
+    seen.add(key);
+    const sku = inTheWay.skus?.get(key) || key;
+    records.push({
+      sku,
+      name: inTheWay.names?.get(key) || sku,
+      stock: 0,
+      expiries: [],
+      daysLeft: null,
+      undatedStock: 0,
+      risk: null,
+      incomplete: true,
+    });
+  }
   if (!records.length) throw new Error('SWC Online returned no SKUs with stock');
   return records.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
 }
@@ -903,7 +926,7 @@ async function loadOnlineData() {
     fetchCsv(activeSkuOnlineGid, onlineSpreadsheetId),
     fetchInTheWayMap('Online'),
   ]);
-  const rows = buildOnlineInventoryRows(summaryRows);
+  const rows = buildOnlineInventoryRows(summaryRows, inTheWay);
   const costs = buildMasterCostMap(costRows);
   const averages = buildOnlineAverageMap(summaryRows);
   const pareto = buildParetoMap(paretoRows);
