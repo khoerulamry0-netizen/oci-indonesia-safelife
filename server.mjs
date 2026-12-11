@@ -761,7 +761,6 @@ async function loadOfflineData() {
       } : {}),
       productCost: costs.get(key) ?? null,
       inTheWayQty: inTheWay.get(key) ?? null,
-      ...inTheWayEtaFields(inTheWay, key),
       paretoStatus: paretoEntry?.status ?? null,
       paretoContribution: paretoEntry?.contribution ?? null,
       paretoRank: paretoEntry?.rank ?? null,
@@ -781,29 +780,7 @@ async function loadOfflineData() {
   return payload;
 }
 
-// Parses an ETA cell: "20/12/2026" (day first), "2026-12-20" or "20 Des 2026" / "20 Dec 2026".
-// Returns an ISO date (YYYY-MM-DD) or null when empty or unreadable.
-const etaMonths = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
-function parseEtaDate(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return null;
-  let year, month, day;
-  let match = text.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-  if (match) [, day, month, year] = match.map(Number);
-  else if ((match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) [, year, month, day] = match.map(Number);
-  else if ((match = text.match(/^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})$/))) {
-    day = Number(match[1]);
-    month = etaMonths[match[2].toLowerCase()];
-    year = Number(match[3]);
-  }
-  if (!year || !month || !day || month > 12 || day > 31) return null;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCMonth() !== month - 1) return null;
-  return date.toISOString().slice(0, 10);
-}
-
 // Reads the "In the way" tab and sums qty per SKU for one channel.
-// An optional "ETA" column gives the expected arrival per row; blank means not known yet.
 // Warehouse "offline'warehouse(PMA)" → Offline, "ID PMA warehouse" → Online.
 function buildInTheWayMap(rows, channel) {
   const headerIndex = findHeader(rows, ['Inventory SKU Number', 'Warehouse', 'In the way']);
@@ -813,12 +790,9 @@ function buildInTheWayMap(rows, channel) {
   const warehouseIndex = columnIndex(header, 'Warehouse');
   const qtyIndex = columnIndex(header, 'In the way');
   const nameIndex = columnIndex(header, 'English Name');
-  const etaIndex = ['ETA', 'ETA in the way', 'Estimasi tiba'].map(name => columnIndex(header, name)).find(index => index >= 0) ?? -1;
   const map = new Map();
   map.names = new Map();
   map.skus = new Map();
-  map.shipments = new Map();
-  map.hasEtaColumn = etaIndex >= 0;
   for (const row of rows.slice(headerIndex + 1)) {
     const sku = skuKey(row[skuIndex]);
     if (!sku) continue;
@@ -828,27 +802,11 @@ function buildInTheWayMap(rows, channel) {
     const qty = parseIndonesianNumber(row[qtyIndex]);
     if (!Number.isFinite(qty) || qty <= 0) continue;
     map.set(sku, (map.get(sku) ?? 0) + qty);
-    const eta = etaIndex >= 0 ? parseEtaDate(row[etaIndex]) : null;
-    if (!map.shipments.has(sku)) map.shipments.set(sku, []);
-    map.shipments.get(sku).push({ qty, eta });
     const name = nameIndex >= 0 ? String(row[nameIndex] ?? '').trim() : '';
     if (name && !map.names.has(sku)) map.names.set(sku, name);
     if (!map.skus.has(sku)) map.skus.set(sku, String(row[skuIndex] ?? '').trim());
   }
   return map;
-}
-
-// Per-SKU ETA fields: shipments sorted by ETA (unknown last), earliest known ETA,
-// and whether any qty still has no ETA.
-function inTheWayEtaFields(inTheWay, key) {
-  const shipments = [...(inTheWay.shipments?.get(key) ?? [])]
-    .sort((a, b) => (a.eta ?? '9999') .localeCompare(b.eta ?? '9999'));
-  if (!shipments.length) return { inTheWayEta: null, inTheWayEtaUnknownQty: null, inTheWayShipments: null };
-  return {
-    inTheWayEta: shipments.find(shipment => shipment.eta)?.eta ?? null,
-    inTheWayEtaUnknownQty: shipments.reduce((total, shipment) => total + (shipment.eta ? 0 : shipment.qty), 0),
-    inTheWayShipments: shipments,
-  };
 }
 
 // "In the way" is optional: if the tab cannot be read, the dashboard still loads without it.
@@ -994,7 +952,6 @@ async function loadOnlineData() {
       itemStatus: activeFields.itemStatus,
       productCost: costs.get(key) ?? null,
       inTheWayQty: inTheWay.get(key) ?? null,
-      ...inTheWayEtaFields(inTheWay, key),
       skuCategory: skuCategories.get(normalized(row.sku).toUpperCase()) ?? null,
       averageWeeklySales: weekly,
       averageDailySales: weekly !== null ? weekly / 7 : null,
