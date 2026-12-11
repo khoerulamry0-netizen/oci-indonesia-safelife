@@ -18,7 +18,8 @@ const translations = {
     bucket_le_90: '≤ 90 hari',
     bucket_91_180: '91–180 hari',
     bucket_gt_180: '> 180 hari',
-    active_sku_sub: 'SKU aktif terpantau',
+    active_sku_sub: 'SKU terpantau',
+    sku_status_split: '{active} aktif · {inactive} tidak aktif',
     quick_all: 'Semua',
     quick_at_risk: 'Berisiko',
     quick_ed_30: 'ED ≤ 30h',
@@ -284,7 +285,8 @@ const translations = {
     bucket_le_90: '≤ 90 days',
     bucket_91_180: '91–180 days',
     bucket_gt_180: '> 180 days',
-    active_sku_sub: 'Active monitored SKUs',
+    active_sku_sub: 'Monitored SKUs',
+    sku_status_split: '{active} active · {inactive} inactive',
     quick_all: 'All',
     quick_at_risk: 'At risk',
     quick_ed_30: 'ED ≤ 30d',
@@ -1600,7 +1602,7 @@ function expiryCell(row, record) {
       date.format(expiry.date),
       expiry.qty,
       expiry.days < 0 ? null : expiry.days,
-      expiryRiskLabel(expiry),
+      expiry.days >= 0 && expiry.riskQty === 0 ? null : expiryRiskLabel(expiry),
       expiryRiskTone(expiry),
     );
   }
@@ -2031,7 +2033,7 @@ function renderInsights(visible, totalRiskValue) {
       onClick: () => toggleSelectFilter(expiryRangeFilter, '91-180'),
     },
     {
-      label: t('bucket_gt_180'), value: gt180, color: '#882653',
+      label: t('bucket_gt_180'), value: gt180, color: '#94a3b8',
       isActive: expiryRangeFilter.value === '180-plus',
       onClick: () => toggleSelectFilter(expiryRangeFilter, '180-plus'),
     },
@@ -2472,6 +2474,11 @@ function draw() {
     : null;
 
   getEl('sku-count').textContent = number.format(visible.length);
+  const activeSkus = visible.filter(record => record.isActive === true).length;
+  const inactiveSkus = visible.filter(record => record.isActive === false).length;
+  getEl('sku-count-sub').textContent = activeSkus + inactiveSkus > 0
+    ? t('sku_status_split').replace('{active}', number.format(activeSkus)).replace('{inactive}', number.format(inactiveSkus))
+    : t('active_sku_sub');
   getEl('risk-count').textContent = knownRisk.length ? number.format(totalRiskQty) : '—';
   getEl('risk-value-count').textContent = pricedRisk.length ? compactRiskValue(totalRiskValue) : '—';
   getEl('stock-value-count').textContent = pricedStock.length ? compactRiskValue(totalStockValue) : '—';
