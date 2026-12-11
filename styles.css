@@ -1136,6 +1136,7 @@ tbody tr.is-clickable:focus-visible {
 .drawer-kpi-value.is-risk { color: var(--brand-800); }
 .drawer-kpi-value.is-qty-risk { color: var(--danger-700); }
 .drawer-kpi-value.is-order { color: #0369a1; }
+.drawer-kpi-value.is-itw { color: #6d28d9; }
 
 .drawer-forecast-banner {
   padding: 10px 12px;
@@ -1945,6 +1946,12 @@ tbody tr:hover td.cover-cell {
   color: #0369a1;
   background: #e0f2fe;
   border: 1px solid #7dd3fc;
+}
+
+.meta-tag-itw {
+  color: #6d28d9;
+  background: #ede9fe;
+  border: 1px solid #c4b5fd;
 }
 
 .meta-tag-online {

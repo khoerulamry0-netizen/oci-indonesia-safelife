@@ -25,6 +25,7 @@ const onlineParetoGid = '1197311588';
 const onlineForecastGid = '1008501006'; // Tab "Additional Qty Forecast online"
 const activeSkuOnlineGid = '286827248'; // Tab "ACTIVE SKU ONLINE"
 const onlineSkuCategorySheetName = 'SKU CATEGORY';
+const inTheWayGid = '1732356964'; // Tab "In the way" (online spreadsheet), split by Warehouse
 const offlineParetoGid = '616754166';
 const offlineForecastGid = '2026112701'; // Tab "Additional Qty Forecast offline"
 const contentTypes = {
@@ -719,13 +720,14 @@ function proxyOnline(res, forceRefresh = false) {
 }
 
 async function loadOfflineData() {
-  const [clusteringRows, salesRows, costRows, paretoRows, activeSkuRows, forecastRows] = await Promise.all([
+  const [clusteringRows, salesRows, costRows, paretoRows, activeSkuRows, forecastRows, inTheWay] = await Promise.all([
     fetchCsv(clusteringOfflineGid),
     fetchCsv(monthlySalesGid),
     fetchCsv(masterCostGid, onlineSpreadsheetId),
     fetchCsv(offlineParetoGid),
     fetchCsv(activeSkuOfflineGid),
     fetchCsv(offlineForecastGid),
+    fetchInTheWayMap('Offline'),
   ]);
   const { minHistoryMonths, ...payload } = buildOfflineRecords(clusteringRows, salesRows, activeSkuRows);
   const costs = buildMasterCostMap(costRows);
@@ -758,6 +760,7 @@ async function loadOfflineData() {
         incomplete: true,
       } : {}),
       productCost: costs.get(key) ?? null,
+      inTheWayQty: inTheWay.get(key) ?? null,
       paretoStatus: paretoEntry?.status ?? null,
       paretoContribution: paretoEntry?.contribution ?? null,
       paretoRank: paretoEntry?.rank ?? null,
@@ -773,6 +776,39 @@ async function loadOfflineData() {
     };
   });
   return payload;
+}
+
+// Reads the "In the way" tab and sums qty per SKU for one channel.
+// Warehouse "offline'warehouse(PMA)" → Offline, "ID PMA warehouse" → Online.
+function buildInTheWayMap(rows, channel) {
+  const headerIndex = findHeader(rows, ['Inventory SKU Number', 'Warehouse', 'In the way']);
+  if (headerIndex < 0) throw new Error('In the way headers not found');
+  const header = rows[headerIndex];
+  const skuIndex = columnIndex(header, 'Inventory SKU Number');
+  const warehouseIndex = columnIndex(header, 'Warehouse');
+  const qtyIndex = columnIndex(header, 'In the way');
+  const map = new Map();
+  for (const row of rows.slice(headerIndex + 1)) {
+    const sku = skuKey(row[skuIndex]);
+    if (!sku) continue;
+    const warehouse = normalized(row[warehouseIndex]);
+    const rowChannel = warehouse.includes('offline') ? 'Offline' : warehouse.includes('pma') ? 'Online' : null;
+    if (rowChannel !== channel) continue;
+    const qty = parseIndonesianNumber(row[qtyIndex]);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    map.set(sku, (map.get(sku) ?? 0) + qty);
+  }
+  return map;
+}
+
+// "In the way" is optional: if the tab cannot be read, the dashboard still loads without it.
+async function fetchInTheWayMap(channel) {
+  try {
+    return buildInTheWayMap(await fetchCsv(inTheWayGid, onlineSpreadsheetId), channel);
+  } catch (error) {
+    console.warn('In the way unavailable:', error.message);
+    return new Map();
+  }
 }
 
 // Builds the Online inventory rows straight from the "SWC Online" tab.
@@ -831,13 +867,14 @@ function buildOnlineInventoryRows(rows, today = jakartaDay()) {
 }
 
 async function loadOnlineData() {
-  const [costRows, summaryRows, paretoRows, categoryRows, forecastRows, activeSkuRows] = await Promise.all([
+  const [costRows, summaryRows, paretoRows, categoryRows, forecastRows, activeSkuRows, inTheWay] = await Promise.all([
     fetchCsv(masterCostGid, onlineSpreadsheetId),
     fetchCsv(onlineSummaryGid, onlineSpreadsheetId),
     fetchCsv(onlineParetoGid, onlineSpreadsheetId),
     fetchSheetCsv(onlineSkuCategorySheetName, onlineSpreadsheetId),
     fetchCsv(onlineForecastGid, onlineSpreadsheetId),
     fetchCsv(activeSkuOnlineGid, onlineSpreadsheetId),
+    fetchInTheWayMap('Online'),
   ]);
   const rows = buildOnlineInventoryRows(summaryRows);
   const costs = buildMasterCostMap(costRows);
@@ -864,6 +901,7 @@ async function loadOnlineData() {
       isActive: activeFields.isActive,
       itemStatus: activeFields.itemStatus,
       productCost: costs.get(key) ?? null,
+      inTheWayQty: inTheWay.get(key) ?? null,
       skuCategory: skuCategories.get(normalized(row.sku).toUpperCase()) ?? null,
       averageWeeklySales: weekly,
       averageDailySales: weekly !== null ? weekly / 7 : null,

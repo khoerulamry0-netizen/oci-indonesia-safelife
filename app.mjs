@@ -70,7 +70,7 @@ const translations = {
     urgent_expiry_detail: 'pcs · estimasi FEFO',
     incomplete_sales: 'Data sales belum lengkap',
     inventory_title: 'Daftar stok',
-    inventory_description: 'Online memakai 13 minggu shipment terakhir yang sudah tutup, status SKU dari tab ACTIVE SKU ONLINE, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast online. Offline membaca tab CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE dari tab Stock cover offline, status Pareto dari tab PARETO OFFLINE, Status Barang & Provisi dari tab Active SKU offline, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast offline. Cost kedua channel dipetakan dari tab Master Cost.',
+    inventory_description: 'Online memakai 13 minggu shipment terakhir yang sudah tutup, status SKU dari tab ACTIVE SKU ONLINE, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast online. Offline membaca tab CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE dari tab Stock cover offline, status Pareto dari tab PARETO OFFLINE, Status Barang & Provisi dari tab Active SKU offline, serta rencana restock khusus SKU aktif dari tab Additional Qty Forecast offline. Cost kedua channel dipetakan dari tab Master Cost. Qty in the way dibaca dari tab In the way (ID PMA warehouse untuk Online, offline warehouse untuk Offline).',
     search_label: 'Cari SKU atau nama produk',
     search_placeholder: 'Cari SKU atau nama produk…',
     online: 'Online',
@@ -240,6 +240,7 @@ const translations = {
     drawer_forecast_title: 'Additional Qty Forecast',
     fc_additional_qty: 'Additional Qty',
     fc_est_order_value: 'Estimasi nilai order',
+    in_the_way: 'Qty in the way',
     fc_critical_short: 'kritis',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -316,7 +317,7 @@ const translations = {
     urgent_expiry_detail: 'pcs · FEFO estimate',
     incomplete_sales: 'Incomplete sales data',
     inventory_title: 'Inventory list',
-    inventory_description: 'Online uses the latest 13 closed shipment weeks, SKU active status from ACTIVE SKU ONLINE, and active-only restock planning from the Additional Qty Forecast online tab. Offline reads CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE from the Stock cover offline tab, Pareto status from the PARETO OFFLINE tab, Item & Provision status from the Active SKU offline tab, and active-only restock planning from the Additional Qty Forecast offline tab. Cost for both channels is mapped from the Master Cost tab.',
+    inventory_description: 'Online uses the latest 13 closed shipment weeks, SKU active status from ACTIVE SKU ONLINE, and active-only restock planning from the Additional Qty Forecast online tab. Offline reads CLUSTERING OFFLINE, Monthly AVG, OOS FILTER & SWC NOTE from the Stock cover offline tab, Pareto status from the PARETO OFFLINE tab, Item & Provision status from the Active SKU offline tab, and active-only restock planning from the Additional Qty Forecast offline tab. Cost for both channels is mapped from the Master Cost tab. Qty in the way comes from the In the way tab (ID PMA warehouse for Online, offline warehouse for Offline).',
     search_label: 'Search SKU or product name',
     search_placeholder: 'Search SKU or product name…',
     online: 'Online',
@@ -486,6 +487,7 @@ const translations = {
     drawer_forecast_title: 'Additional Qty Forecast',
     fc_additional_qty: 'Additional Qty',
     fc_est_order_value: 'Est. order value',
+    in_the_way: 'Qty in the way',
     fc_critical_short: 'critical',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -1332,6 +1334,7 @@ function exportExcelFile() {
     t('fc_reorder_point'), 'Min Stock Level', 'Max Stock Level',
     t('oos_filter'), t('swc_note_filter'),
     t('available_stock').replace('<br>', ' '),
+    t('in_the_way') + ' (pcs)',
     t('total_stock_value'),
     t('risk_value_idr').replace('<br>', ' '),
     t('average_monthly_sales').replace('<br>', ' '),
@@ -1370,6 +1373,7 @@ function exportExcelFile() {
       record.channel === 'Offline' ? (record.oosFilter || '—') : '—',
       record.channel === 'Offline' ? (record.swcNote || '—') : '—',
       number.format(record.stock),
+      record.inTheWayQty > 0 ? number.format(record.inTheWayQty) : '—',
       Number.isFinite(stockValue) ? formatRupiah(stockValue) : '—',
       Number.isFinite(riskValue) ? formatRupiah(riskValue) : '—',
       salesFormat(record.averageMonthlySales),
@@ -1506,6 +1510,12 @@ function buildProductMeta(record) {
     const tag = document.createElement('span');
     tag.className = 'meta-tag meta-tag-swc';
     tag.textContent = record.swcNote;
+    meta.append(tag);
+  }
+  if (record.inTheWayQty > 0) {
+    const tag = document.createElement('span');
+    tag.className = 'meta-tag meta-tag-itw';
+    tag.textContent = t('in_the_way') + ' ' + number.format(record.inTheWayQty) + ' pcs';
     meta.append(tag);
   }
   if (record.additionalQty > 0) {
@@ -1916,7 +1926,8 @@ function buildSkuSummaryText(record) {
   const lines = [
     record.name,
     `SKU: ${record.sku} | Channel: ${channelLabel(record.channel)}`,
-    `Stok: ${number.format(record.stock)} pcs` + (Number.isFinite(stockVal) ? ` (${formatRupiah(stockVal)})` : ''),
+    `Stok: ${number.format(record.stock)} pcs` + (Number.isFinite(stockVal) ? ` (${formatRupiah(stockVal)})` : '')
+      + (record.inTheWayQty > 0 ? ` | In the way: ${number.format(record.inTheWayQty)} pcs` : ''),
     `Sales/bln: ${salesFormat(record.averageMonthlySales)} pcs | Cover: ${stockCoverMonthsFormat(record.stockCoverDays)} bln`,
     `Risiko expired: ${record.risk === null ? '—' : number.format(record.risk) + ' pcs'}` + (Number.isFinite(riskVal) ? ` (${formatRupiah(riskVal)})` : ''),
     `ED terdekat: ${firstExp ? date.format(firstExp.date) + ' (' + number.format(firstExp.days) + ' hari lagi)' : '—'}`,
@@ -2011,6 +2022,7 @@ function openSkuDrawer(record, triggerEl = null) {
     number.format(record.stock) + ' pcs' + (record.risk !== null ? ' · ' + number.format(record.risk) + ' ' + t('batch_risk') : ''),
     record.risk > 0 ? 'is-qty-risk' : '',
   );
+  addDrawerKpi(kpiGrid, t('in_the_way'), record.inTheWayQty > 0 ? number.format(record.inTheWayQty) + ' pcs' : '—', record.inTheWayQty > 0 ? 'is-itw' : '');
   if (record.channel === 'Offline' && (record.provisionStatus || Number.isFinite(record.provisionValue))) {
     addDrawerKpi(kpiGrid, t('provision_filter'), record.provisionStatus || '—');
     addDrawerKpi(
