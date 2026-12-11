@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const rootPrefix = root.endsWith(sep) ? root : root + sep;
 const port = Number(process.env.PORT || 10000);
-const upstream = 'https://oci-indonesia.verdantspark1.chatgpt.site/api/online';
 const fetchTimeoutMs = Number(process.env.FETCH_TIMEOUT_MS || 15000);
 
 function fetchWithTimeout(url, opts = {}) {
@@ -776,9 +775,63 @@ async function loadOfflineData() {
   return payload;
 }
 
+// Builds the Online inventory rows straight from the "SWC Online" tab.
+// Only SKUs with stock > 0 are included. Expiry batches come from the
+// "Semua tanggal ED dan qty" column, e.g. "29/03/2027 (1 pcs) · 08/01/2028 (1 pcs)".
+function buildOnlineInventoryRows(rows, today = jakartaDay()) {
+  const headerIndex = findHeader(rows, ['SKU', 'Nama produk', 'Stok (pcs)', 'Semua tanggal ED dan qty']);
+  if (headerIndex < 0) throw new Error('SWC Online inventory headers not found');
+  const header = rows[headerIndex];
+  const col = name => columnIndex(header, name);
+  const skuIndex = col('SKU');
+  const nameIndex = col('Nama produk');
+  const stockIndex = col('Stok (pcs)');
+  const riskIndex = col('Risiko (pcs)');
+  const statusIndex = col('Status');
+  const expiriesIndex = col('Semua tanggal ED dan qty');
+  const undatedIndex = col('Tanpa ED (pcs)');
+  const records = [];
+  const seen = new Set();
+  for (const row of rows.slice(headerIndex + 1)) {
+    const sku = String(row[skuIndex] ?? '').trim();
+    if (!sku || seen.has(skuKey(sku))) continue;
+    const stock = parseIndonesianNumber(row[stockIndex]);
+    if (!Number.isFinite(stock) || stock <= 0) continue;
+    seen.add(skuKey(sku));
+    const expiries = [];
+    const batchPattern = /(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\(([\d.,]+)\s*pcs\)/g;
+    for (const match of String(row[expiriesIndex] ?? '').matchAll(batchPattern)) {
+      const ms = Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+      const qty = parseIndonesianNumber(match[4]);
+      if (!Number.isFinite(ms) || !Number.isFinite(qty) || qty <= 0) continue;
+      expiries.push({
+        date: new Date(ms).toISOString().slice(0, 10),
+        days: Math.round((ms - today) / 86_400_000),
+        qty,
+      });
+    }
+    expiries.sort((a, b) => a.days - b.days);
+    const undated = undatedIndex >= 0 ? parseIndonesianNumber(row[undatedIndex]) : 0;
+    const riskText = riskIndex >= 0 ? String(row[riskIndex] ?? '').trim() : '';
+    const risk = riskText ? parseIndonesianNumber(riskText) : null;
+    const status = statusIndex >= 0 ? normalized(row[statusIndex]) : '';
+    records.push({
+      sku,
+      name: String(row[nameIndex] ?? '').trim() || sku,
+      stock,
+      expiries,
+      daysLeft: expiries.find(expiry => expiry.days >= 0)?.days ?? null,
+      undatedStock: Number.isFinite(undated) && undated > 0 ? undated : 0,
+      risk: Number.isFinite(risk) ? risk : null,
+      incomplete: status === 'data sales belum lengkap',
+    });
+  }
+  if (!records.length) throw new Error('SWC Online returned no SKUs with stock');
+  return records.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
+}
+
 async function loadOnlineData() {
-  const [response, costRows, summaryRows, paretoRows, categoryRows, forecastRows, activeSkuRows] = await Promise.all([
-    fetchWithTimeout(upstream, { headers: { accept: 'application/json' } }),
+  const [costRows, summaryRows, paretoRows, categoryRows, forecastRows, activeSkuRows] = await Promise.all([
     fetchCsv(masterCostGid, onlineSpreadsheetId),
     fetchCsv(onlineSummaryGid, onlineSpreadsheetId),
     fetchCsv(onlineParetoGid, onlineSpreadsheetId),
@@ -786,9 +839,7 @@ async function loadOnlineData() {
     fetchCsv(onlineForecastGid, onlineSpreadsheetId),
     fetchCsv(activeSkuOnlineGid, onlineSpreadsheetId),
   ]);
-  if (!response.ok) throw new Error('Upstream returned ' + response.status);
-  const rows = JSON.parse(await response.text());
-  if (!Array.isArray(rows)) throw new Error('Online data returned invalid JSON');
+  const rows = buildOnlineInventoryRows(summaryRows);
   const costs = buildMasterCostMap(costRows);
   const averages = buildOnlineAverageMap(summaryRows);
   const pareto = buildParetoMap(paretoRows);
