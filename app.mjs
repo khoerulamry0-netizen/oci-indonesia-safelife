@@ -248,6 +248,9 @@ const translations = {
     itw_yes: 'Ada qty in the way',
     itw_zero_stock: 'Stok 0, ada qty in the way',
     itw_no: 'Tidak ada qty in the way',
+    eta_itw: 'ETA in the way',
+    eta_unknown: 'Belum diketahui',
+    eta_overdue: 'hari lewat',
     fc_critical_short: 'kritis',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -502,6 +505,9 @@ const translations = {
     itw_yes: 'Has qty in the way',
     itw_zero_stock: 'Zero stock, has qty in the way',
     itw_no: 'No qty in the way',
+    eta_itw: 'ETA in the way',
+    eta_unknown: 'Not known yet',
+    eta_overdue: 'days overdue',
     fc_critical_short: 'critical',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -1147,6 +1153,24 @@ function hasInTheWayDeduction(record) {
     && record.sheetAdditionalQty !== record.additionalQty;
 }
 
+function etaDayText(eta) {
+  const ms = Date.parse(eta + 'T00:00:00Z');
+  if (!Number.isFinite(ms)) return t('eta_unknown');
+  const days = Math.round((ms - jakartaDay()) / 86_400_000);
+  const rel = days === 0 ? t('today') : days > 0 ? number.format(days) + ' ' + t('days_left') : number.format(-days) + ' ' + t('eta_overdue');
+  return date.format(new Date(ms)) + ' (' + rel + ')';
+}
+
+// One-line ETA text for a record: nearest known ETA, plus how much qty has no ETA yet.
+function etaSummaryText(record) {
+  if (!(record.inTheWayQty > 0)) return '—';
+  if (!record.inTheWayEta) return t('eta_unknown');
+  const unknown = record.inTheWayEtaUnknownQty > 0
+    ? ' · ' + number.format(record.inTheWayEtaUnknownQty) + ' pcs ' + t('eta_unknown').toLowerCase()
+    : '';
+  return etaDayText(record.inTheWayEta) + unknown;
+}
+
 function matchesInTheWay(record, value) {
   if (!value) return true;
   const hasItw = record.inTheWayQty > 0;
@@ -1370,6 +1394,7 @@ function exportExcelFile() {
     t('oos_filter'), t('swc_note_filter'),
     t('available_stock').replace('<br>', ' '),
     t('in_the_way') + ' (pcs)',
+    t('eta_itw'),
     t('total_stock_value'),
     t('risk_value_idr').replace('<br>', ' '),
     t('average_monthly_sales').replace('<br>', ' '),
@@ -1410,6 +1435,7 @@ function exportExcelFile() {
       record.channel === 'Offline' ? (record.swcNote || '—') : '—',
       number.format(record.stock),
       record.inTheWayQty > 0 ? number.format(record.inTheWayQty) : '—',
+      etaSummaryText(record),
       Number.isFinite(stockValue) ? formatRupiah(stockValue) : '—',
       Number.isFinite(riskValue) ? formatRupiah(riskValue) : '—',
       salesFormat(record.averageMonthlySales),
@@ -1551,7 +1577,8 @@ function buildProductMeta(record) {
   if (record.inTheWayQty > 0) {
     const tag = document.createElement('span');
     tag.className = 'meta-tag meta-tag-itw';
-    tag.textContent = t('in_the_way') + ' ' + number.format(record.inTheWayQty) + ' pcs';
+    tag.textContent = t('in_the_way') + ' ' + number.format(record.inTheWayQty) + ' pcs'
+      + (record.inTheWayEta ? ' · ETA ' + date.format(new Date(record.inTheWayEta + 'T00:00:00Z')) : '');
     meta.append(tag);
   }
   if (record.additionalQty > 0) {
@@ -1968,7 +1995,7 @@ function buildSkuSummaryText(record) {
     record.name,
     `SKU: ${record.sku} | Channel: ${channelLabel(record.channel)}`,
     `Stok: ${number.format(record.stock)} pcs` + (Number.isFinite(stockVal) ? ` (${formatRupiah(stockVal)})` : '')
-      + (record.inTheWayQty > 0 ? ` | In the way: ${number.format(record.inTheWayQty)} pcs` : ''),
+      + (record.inTheWayQty > 0 ? ` | In the way: ${number.format(record.inTheWayQty)} pcs · ETA ${etaSummaryText(record)}` : ''),
     `Sales/bln: ${salesFormat(record.averageMonthlySales)} pcs | Cover: ${stockCoverMonthsFormat(record.stockCoverDays)} bln`,
     `Risiko expired: ${record.risk === null ? '—' : number.format(record.risk) + ' pcs'}` + (Number.isFinite(riskVal) ? ` (${formatRupiah(riskVal)})` : ''),
     `ED terdekat: ${firstExp ? date.format(firstExp.date) + ' (' + number.format(firstExp.days) + ' hari lagi)' : '—'}`,
@@ -2067,6 +2094,13 @@ function openSkuDrawer(record, triggerEl = null) {
     record.risk > 0 ? 'is-qty-risk' : '',
   );
   addDrawerKpi(kpiGrid, t('in_the_way'), record.inTheWayQty > 0 ? number.format(record.inTheWayQty) + ' pcs' : '—', record.inTheWayQty > 0 ? 'is-itw' : '');
+  if (record.inTheWayQty > 0) {
+    const shipments = Array.isArray(record.inTheWayShipments) ? record.inTheWayShipments : [];
+    const etaValue = shipments.length > 1
+      ? shipments.map(item => number.format(item.qty) + ' pcs · ' + (item.eta ? etaDayText(item.eta) : t('eta_unknown'))).join('\n')
+      : (record.inTheWayEta ? etaDayText(record.inTheWayEta) : t('eta_unknown'));
+    addDrawerKpi(kpiGrid, t('eta_itw'), etaValue, record.inTheWayEta ? 'is-itw is-multiline' : 'is-multiline');
+  }
   if (record.channel === 'Offline' && (record.provisionStatus || Number.isFinite(record.provisionValue))) {
     addDrawerKpi(kpiGrid, t('provision_filter'), record.provisionStatus || '—');
     addDrawerKpi(
