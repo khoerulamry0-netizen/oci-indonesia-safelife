@@ -27,6 +27,7 @@ const translations = {
     quick_active: 'Active',
     quick_inactive: 'Inactive',
     quick_pareto: 'Pareto',
+    quick_itw: 'In the way',
     advanced_filters_title: 'Filter & Urutkan',
     apply_filters: 'Selesai',
     clear_all_filters: 'Hapus semua',
@@ -243,6 +244,10 @@ const translations = {
     in_the_way: 'Qty in the way',
     fc_sheet_qty: 'Additional Qty (sheet)',
     fc_after_itw: 'Sisa order setelah in the way',
+    itw_all: 'Semua SKU',
+    itw_yes: 'Ada qty in the way',
+    itw_zero_stock: 'Stok 0, ada qty in the way',
+    itw_no: 'Tidak ada qty in the way',
     fc_critical_short: 'kritis',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -276,6 +281,7 @@ const translations = {
     quick_active: 'Active',
     quick_inactive: 'Inactive',
     quick_pareto: 'Pareto',
+    quick_itw: 'In the way',
     advanced_filters_title: 'Filters & Sort',
     apply_filters: 'Done',
     clear_all_filters: 'Clear all',
@@ -492,6 +498,10 @@ const translations = {
     in_the_way: 'Qty in the way',
     fc_sheet_qty: 'Additional Qty (sheet)',
     fc_after_itw: 'Remaining order after in the way',
+    itw_all: 'All SKUs',
+    itw_yes: 'Has qty in the way',
+    itw_zero_stock: 'Zero stock, has qty in the way',
+    itw_no: 'No qty in the way',
     fc_critical_short: 'critical',
     fc_reorder_point: 'Reorder Point',
     fc_lead_time_demand: 'Lead Time Demand',
@@ -606,6 +616,7 @@ const salesVelocityFilter = getEl('sales-velocity-filter');
 const prioritySort = getEl('priority-sort');
 const mobilePrioritySort = getEl('mobile-priority-sort');
 const paretoFilter = getEl('pareto-filter');
+const itwFilter = getEl('itw-filter');
 const exportExcelButton = getEl('export-excel');
 const mobileExportExcelButton = getEl('mobile-export-excel');
 const shareViewButton = getEl('share-view');
@@ -679,6 +690,7 @@ const filterDescriptors = [
   { select: riskValueFilter, labelKey: 'risk_value_filter' },
   { select: salesVelocityFilter, labelKey: 'sales_velocity' },
   { select: paretoFilter, labelKey: 'pareto' },
+  { select: itwFilter, labelKey: 'in_the_way' },
 ];
 
 let channel = 'Online';
@@ -715,6 +727,7 @@ const urlParamBindings = [
   ['val', riskValueFilter],
   ['vel', salesVelocityFilter],
   ['pareto', paretoFilter],
+  ['itw', itwFilter],
 ];
 
 function readUrlState() {
@@ -1134,6 +1147,15 @@ function hasInTheWayDeduction(record) {
     && record.sheetAdditionalQty !== record.additionalQty;
 }
 
+function matchesInTheWay(record, value) {
+  if (!value) return true;
+  const hasItw = record.inTheWayQty > 0;
+  if (value === 'yes') return hasItw;
+  if (value === 'zero-stock') return hasItw && !(record.stock > 0);
+  if (value === 'no') return !hasItw;
+  return true;
+}
+
 function isRestockForecast(record) {
   const st = String(record.forecastStatus ?? '').trim().toUpperCase();
   return st === 'ORDER NOW' || st === 'KRITIS (RESTOCK SEGERA)' || st === 'PERLU RESTOCK';
@@ -1265,6 +1287,8 @@ function applySortIndicators() {
 
 function matchesOosScope(record) {
   if (record.channel !== 'Offline') return true;
+  // Out-of-stock SKUs with stock on its way are exactly what the in-the-way filter is for.
+  if ((itwFilter.value === 'yes' || itwFilter.value === 'zero-stock') && record.inTheWayQty > 0) return true;
   if (channel !== 'Offline') return record.oosFilter !== 'OOS';
   if (oosFilter.value === 'OOS') return record.oosFilter === 'OOS';
   if (oosFilter.value === 'ALL') return true;
@@ -1302,7 +1326,8 @@ function visibleRecords() {
     })
     .filter(record => !riskValueFilter.value || riskValueBand(record) === riskValueFilter.value)
     .filter(record => !salesVelocityFilter.value || salesVelocityBand(record) === salesVelocityFilter.value)
-    .filter(record => !paretoFilter.value || record.paretoStatus === paretoFilter.value);
+    .filter(record => !paretoFilter.value || record.paretoStatus === paretoFilter.value)
+    .filter(record => matchesInTheWay(record, itwFilter.value));
   return visible.sort((a, b) => {
     const av = sortMetricValue(a, sortKey);
     const bv = sortMetricValue(b, sortKey);
@@ -1619,6 +1644,7 @@ function updateQuickFilterCounts() {
     active: base.filter(record => record.channel === 'Offline' && record.isActive === true).length,
     inactive: base.filter(record => record.channel === 'Offline' && record.isActive === false).length,
     pareto: base.filter(record => record.paretoStatus === 'Pareto 80%').length,
+    itw: filterPortfolio(records, channel, search.value).filter(record => record.inTheWayQty > 0).length,
   };
   for (const badge of getQsAll('[data-pill-count]')) {
     const key = badge.dataset.pillCount;
@@ -1644,6 +1670,10 @@ function syncQuickFilterPills() {
     const anyExtra = Boolean(urgencyFilter.value || stockCoverFilter.value || skuCategoryFilter.value
       || oosFilter.value || swcNoteFilter.value || provisionFilter.value || forecastStatusFilter.value
       || riskValueFilter.value || salesVelocityFilter.value);
+    if (itwFilter.value) {
+      const others = anyExtra || riskFilter.value || expiryRangeFilter.value || paretoFilter.value || skuStatusFilter.value;
+      return itwFilter.value === 'yes' && !others ? 'itw' : null;
+    }
     if (anyExtra) return null;
     if (!riskFilter.value && !expiryRangeFilter.value && !paretoFilter.value && !skuStatusFilter.value) return 'all';
     if (riskFilter.value === 'at-risk' && !expiryRangeFilter.value && !paretoFilter.value && !skuStatusFilter.value) return 'at-risk';
@@ -2478,6 +2508,7 @@ for (const button of quickButtons) {
     if (mode === 'ed90') expiryRangeFilter.value = '0-90';
     if (mode === 'ed180') expiryRangeFilter.value = '0-180';
     if (mode === 'pareto') paretoFilter.value = 'Pareto 80%';
+    if (mode === 'itw') itwFilter.value = 'yes';
     if (mode === 'active') skuStatusFilter.value = 'active';
     if (mode === 'inactive') skuStatusFilter.value = 'inactive';
     resetPagination();

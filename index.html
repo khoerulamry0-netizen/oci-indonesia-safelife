@@ -152,6 +152,7 @@
               <button type="button" class="quick-pill" data-quick="active" aria-pressed="false" hidden><span data-i18n="quick_active">Active</span><span class="pill-count" data-pill-count="active"></span></button>
               <button type="button" class="quick-pill" data-quick="inactive" aria-pressed="false" hidden><span data-i18n="quick_inactive">Inactive</span><span class="pill-count" data-pill-count="inactive"></span></button>
               <button type="button" class="quick-pill" data-quick="pareto" aria-pressed="false"><span data-i18n="quick_pareto">Pareto</span><span class="pill-count" data-pill-count="pareto"></span></button>
+              <button type="button" class="quick-pill" data-quick="itw" aria-pressed="false"><span data-i18n="quick_itw">In the way</span><span class="pill-count" data-pill-count="itw"></span></button>
             </div>
           </div>
 
@@ -318,6 +319,16 @@
                 <option value="Pareto 80%" data-i18n="pareto_80">Pareto 80%</option>
                 <option value="Non Pareto" data-i18n="non_pareto">Non Pareto</option>
                 <option value="Tidak ada penjualan" data-i18n="no_sales">Tidak ada penjualan</option>
+              </select>
+            </label>
+
+            <label class="filter-field">
+              <span data-i18n="in_the_way">Qty in the way</span>
+              <select id="itw-filter">
+                <option value="" data-i18n="itw_all">Semua SKU</option>
+                <option value="yes" data-i18n="itw_yes">Ada qty in the way</option>
+                <option value="zero-stock" data-i18n="itw_zero_stock">Stok 0, ada qty in the way</option>
+                <option value="no" data-i18n="itw_no">Tidak ada qty in the way</option>
               </select>
             </label>
 

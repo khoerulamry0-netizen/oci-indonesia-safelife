@@ -2275,6 +2275,10 @@ tbody tr:hover td.cover-cell {
   .source-pill { display: none; }
 }
 
+@media (max-width: 1360px) {
+  .quick-filters-wrap { order: 3; flex-basis: 100%; }
+}
+
 @media (max-width: 860px) {
   .insights-strip { grid-template-columns: 1fr; }
   .quick-filters-wrap { order: 3; flex-basis: 100%; }
