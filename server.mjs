@@ -738,7 +738,7 @@ async function loadOfflineData() {
   payload.records = payload.records.map(row => {
     const key = skuKey(row.sku);
     const paretoEntry = pareto.get(key);
-    const fc = row.isActive === true ? forecast.map.get(key) : null;
+    const fc = row.isActive === true ? applyInTheWayToForecast(forecast.map.get(key), inTheWay.get(key)) : null;
     const hasUrgentExpiry = (row.expiries ?? []).some(exp => {
       const ms = Date.parse(exp.date + 'T00:00:00Z');
       if (!Number.isFinite(ms)) return false;
@@ -770,6 +770,8 @@ async function loadOfflineData() {
       maxStockLevel: fc?.maxStockLevel ?? null,
       reorderPoint: fc?.reorderPoint ?? null,
       additionalQty: fc?.additionalQty ?? null,
+      sheetAdditionalQty: fc?.sheetAdditionalQty ?? null,
+      sheetForecastStatus: fc?.sheetForecastStatus ?? null,
       forecastStatus: fc?.forecastStatus ?? null,
       qtyPerCtn: fc?.qtyPerCtn ?? null,
       additionalCtn: fc?.additionalCtn ?? null,
@@ -809,6 +811,31 @@ async function fetchInTheWayMap(channel) {
     console.warn('In the way unavailable:', error.message);
     return new Map();
   }
+}
+
+// The forecast sheets only look at current stock, so stock already on its way
+// is subtracted here: Additional Qty = max(0, sheet qty - in the way).
+// CTN is re-rounded up and the order value scaled, matching the sheet formulas.
+// When nothing is left to order, a restock status becomes "TERCOVER IN THE WAY".
+const restockStatuses = new Set(['ORDER NOW', 'KRITIS (RESTOCK SEGERA)', 'PERLU RESTOCK']);
+function applyInTheWayToForecast(fc, inTheWayQty) {
+  if (!fc) return null;
+  const sheetQty = fc.additionalQty;
+  const base = { ...fc, sheetAdditionalQty: sheetQty, sheetForecastStatus: fc.forecastStatus };
+  if (!(inTheWayQty > 0) || !(sheetQty > 0)) return base;
+  const additionalQty = Math.max(0, sheetQty - inTheWayQty);
+  const additionalCtn = fc.qtyPerCtn > 0 ? Math.ceil(additionalQty / fc.qtyPerCtn) : (additionalQty === 0 ? 0 : fc.additionalCtn);
+  const forecastOrderValue = Number.isFinite(fc.forecastOrderValue)
+    ? Math.round(fc.forecastOrderValue * additionalQty / sheetQty)
+    : fc.forecastOrderValue;
+  const coveredStatus = additionalQty === 0 && restockStatuses.has(String(fc.forecastStatus ?? '').trim().toUpperCase());
+  return {
+    ...base,
+    additionalQty,
+    additionalCtn,
+    forecastOrderValue,
+    forecastStatus: coveredStatus ? 'TERCOVER IN THE WAY' : fc.forecastStatus,
+  };
 }
 
 // Builds the Online inventory rows straight from the "SWC Online" tab.
@@ -887,7 +914,7 @@ async function loadOnlineData() {
     const key = skuKey(row.sku);
     const paretoEntry = pareto.get(key);
     const activeFields = activeStatusFields(activeSkuMap.get(key));
-    const fc = activeFields.isActive === true ? forecast.map.get(key) : null;
+    const fc = activeFields.isActive === true ? applyInTheWayToForecast(forecast.map.get(key), inTheWay.get(key)) : null;
     const summaryWeekly = averages.has(key) ? averages.get(key) : null;
     const paretoWeekly = paretoEntry?.exactWeekly ?? null;
     const weekly = summaryWeekly !== null
@@ -915,6 +942,8 @@ async function loadOnlineData() {
       maxStockLevel: fc?.maxStockLevel ?? null,
       reorderPoint: fc?.reorderPoint ?? null,
       additionalQty: fc?.additionalQty ?? null,
+      sheetAdditionalQty: fc?.sheetAdditionalQty ?? null,
+      sheetForecastStatus: fc?.sheetForecastStatus ?? null,
       forecastStatus: fc?.forecastStatus ?? null,
       forecastOrderValue: fc?.forecastOrderValue ?? null,
       qtyPerCtn: fc?.qtyPerCtn ?? null,
