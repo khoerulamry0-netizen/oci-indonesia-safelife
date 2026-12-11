@@ -345,6 +345,63 @@ body {
   padding-bottom: 32px;
 }
 
+/* Spreadsheet data warnings (missing columns, unreadable rows, failed sync) */
+.data-issues {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.data-issues[hidden] {
+  display: none;
+}
+
+.data-issues.is-fatal {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #881337;
+}
+
+.data-issues-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+}
+
+.data-issues-list {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.data-issues-list li + li {
+  margin-top: 4px;
+}
+
+.data-issues-channel {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(120, 53, 15, 0.1);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.data-issues.is-fatal .data-issues-channel {
+  background: rgba(136, 19, 55, 0.1);
+}
+
+.data-issues-more {
+  list-style: none;
+  font-style: italic;
+}
+
 .workspace-bar {
   display: flex;
   align-items: center;

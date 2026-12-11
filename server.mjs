@@ -89,15 +89,19 @@ async function cachedPayload(key, loader, forceRefresh = false) {
   } catch (error) {
     if (entry.body && Date.now() - entry.fetchedAt < cacheMaxStaleMs) {
       console.error(key + ' refresh failed, serving stale cache:', error.message);
-      return { body: entry.body, fetchedAt: entry.fetchedAt, status: 'STALE' };
+      return { body: entry.body, fetchedAt: entry.fetchedAt, status: 'STALE', issue: syncIssue(error) };
     }
     throw error;
   }
 }
 
+function syncIssue(error) {
+  return error.issue ?? { code: 'sync_failed', detail: String(error.message || error) };
+}
+
 async function sendCached(res, key, loader, errorMessage, forceRefresh = false) {
   try {
-    const { body, fetchedAt, status } = await cachedPayload(key, loader, forceRefresh);
+    const { body, fetchedAt, status, issue } = await cachedPayload(key, loader, forceRefresh);
     const extraHeaders = {
       'X-Cache': status,
       'X-Data-Fetched-At': new Date(fetchedAt).toISOString(),
@@ -105,11 +109,12 @@ async function sendCached(res, key, loader, errorMessage, forceRefresh = false) 
     if (status === 'STALE') {
       extraHeaders['X-Stale-Data'] = 'true';
       extraHeaders['Warning'] = '199 - "Stale data served due to upstream sync failure"';
+      extraHeaders['X-Sync-Issue'] = encodeURIComponent(JSON.stringify(issue));
     }
     send(res, 200, body, 'application/json; charset=utf-8', extraHeaders);
   } catch (error) {
     console.error(key + ' data sync failed:', error.message);
-    send(res, 502, JSON.stringify({ error: errorMessage }), 'application/json; charset=utf-8');
+    send(res, 502, JSON.stringify({ error: errorMessage, issue: syncIssue(error) }), 'application/json; charset=utf-8');
   }
 }
 
@@ -164,6 +169,42 @@ function findHeader(rows, required) {
 
 function columnIndex(row, name) {
   return row.findIndex(value => normalized(value) === normalized(name));
+}
+
+// Data-quality issues. A sheet problem that stops a sync throws a SheetError, whose
+// issue the dashboard shows as the reason. Smaller problems (an optional column missing,
+// rows that cannot be read) are collected in an issues array and sent with the data,
+// so the dashboard can warn instead of silently showing blanks or zeros.
+class SheetError extends Error {
+  constructor(message, issue) {
+    super(message);
+    this.issue = issue;
+  }
+}
+
+function addIssue(issues, issue) {
+  if (!issues) return;
+  const key = JSON.stringify(issue);
+  if (!issues.some(existing => JSON.stringify(existing) === key)) issues.push(issue);
+}
+
+// Finds the header row, or throws naming the columns that are missing from the closest match.
+function requireHeader(rows, required, tab) {
+  const headerIndex = findHeader(rows, required);
+  if (headerIndex >= 0) return headerIndex;
+  let best = [];
+  for (const row of rows.slice(0, 50)) {
+    const found = required.filter(name => row.some(value => normalized(value) === normalized(name)));
+    if (found.length > best.length) best = found;
+  }
+  const columns = required.filter(name => !best.includes(name));
+  throw new SheetError('Tab "' + tab + '": columns not found: ' + columns.join(', '), { code: 'missing_columns', tab, columns });
+}
+
+function optionalColumn(header, name, tab, issues) {
+  const index = columnIndex(header, name);
+  if (index < 0) addIssue(issues, { code: 'missing_column', tab, column: name });
+  return index;
 }
 
 function parseNumber(value) {
@@ -297,8 +338,7 @@ function parseRupiah(value) {
 }
 
 function buildMasterCostMap(rows) {
-  const headerIndex = findHeader(rows, ['SKU', 'Product Cost (Rp)']);
-  if (headerIndex < 0) throw new Error('Master Cost headers not found');
+  const headerIndex = requireHeader(rows, ['SKU', 'Product Cost (Rp)'], 'Master Cost');
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU');
   const costIndex = columnIndex(header, 'Product Cost (Rp)');
@@ -314,8 +354,7 @@ function buildMasterCostMap(rows) {
 }
 
 function buildSkuCategoryMap(rows) {
-  const headerIndex = findHeader(rows, ['SKU ID', 'Category']);
-  if (headerIndex < 0) throw new Error('SKU CATEGORY headers not found');
+  const headerIndex = requireHeader(rows, ['SKU ID', 'Category'], 'SKU CATEGORY');
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU ID');
   const categoryIndex = columnIndex(header, 'Category');
@@ -331,8 +370,7 @@ function buildSkuCategoryMap(rows) {
 }
 
 function buildOnlineAverageMap(rows) {
-  const headerIndex = findHeader(rows, ['SKU', 'Avg / minggu (pcs)']);
-  if (headerIndex < 0) throw new Error('SWC Online headers not found');
+  const headerIndex = requireHeader(rows, ['SKU', 'Avg / minggu (pcs)'], 'SWC Online');
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU');
   const weeklyIndex = columnIndex(header, 'Avg / minggu (pcs)');
@@ -355,14 +393,13 @@ function parseOptionalNumber(value) {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-function buildParetoMap(rows) {
-  const headerIndex = findHeader(rows, ['SKU', 'Pareto Status']);
-  if (headerIndex < 0) throw new Error('PARETO STATUS headers not found');
+function buildParetoMap(rows, tab, issues) {
+  const headerIndex = requireHeader(rows, ['SKU', 'Pareto Status'], tab);
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU');
   const statusIndex = columnIndex(header, 'Pareto Status');
-  const contributionIndex = columnIndex(header, 'Kontribusi Sales (%)');
-  const rankIndex = columnIndex(header, 'Rank');
+  const contributionIndex = optionalColumn(header, 'Kontribusi Sales (%)', tab, issues);
+  const rankIndex = optionalColumn(header, 'Rank', tab, issues);
   const totalSales13Index = columnIndex(header, 'Total Sales (13 minggu)');
   const weeklyAvgIndex = columnIndex(header, 'Avg / minggu (pcs)');
   const pareto = new Map();
@@ -383,14 +420,15 @@ function buildParetoMap(rows) {
   return pareto;
 }
 
-function buildOfflineForecastMap(rows) {
+function buildOfflineForecastMap(rows, issues) {
+  const tab = 'Additional Qty Forecast offline';
   let headerIndex = findHeader(rows, ['SKU ID', 'Additional Qty Forecast']);
   let skuColName = 'SKU ID';
   if (headerIndex < 0) {
     headerIndex = findHeader(rows, ['SKU', 'Additional Qty Forecast']);
     skuColName = 'SKU';
   }
-  if (headerIndex < 0) throw new Error('Additional Qty Forecast offline headers not found');
+  if (headerIndex < 0) requireHeader(rows, ['SKU ID', 'Additional Qty Forecast'], tab);
 
   const params = {
     unit: 'days',
@@ -411,15 +449,15 @@ function buildOfflineForecastMap(rows) {
 
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, skuColName);
-  const ltdIndex = columnIndex(header, 'Lead Time Demand');
-  const ssIndex = columnIndex(header, 'Safety Stock');
-  const minIndex = columnIndex(header, 'Min Stock Level');
-  const maxIndex = columnIndex(header, 'Max Stock Level');
-  const ropIndex = columnIndex(header, 'Reorder Point');
+  const ltdIndex = optionalColumn(header, 'Lead Time Demand', tab, issues);
+  const ssIndex = optionalColumn(header, 'Safety Stock', tab, issues);
+  const minIndex = optionalColumn(header, 'Min Stock Level', tab, issues);
+  const maxIndex = optionalColumn(header, 'Max Stock Level', tab, issues);
+  const ropIndex = optionalColumn(header, 'Reorder Point', tab, issues);
   const addQtyIndex = columnIndex(header, 'Additional Qty Forecast');
-  const statusIndex = columnIndex(header, 'Status Stok');
-  const qtyPerCtnIndex = columnIndex(header, 'Qty / CTN (Pcs)');
-  const addCtnIndex = columnIndex(header, 'Additional Qty (CTN)');
+  const statusIndex = optionalColumn(header, 'Status Stok', tab, issues);
+  const qtyPerCtnIndex = optionalColumn(header, 'Qty / CTN (Pcs)', tab, issues);
+  const addCtnIndex = optionalColumn(header, 'Additional Qty (CTN)', tab, issues);
 
   const map = new Map();
   for (const row of rows.slice(headerIndex + 1)) {
@@ -442,9 +480,9 @@ function buildOfflineForecastMap(rows) {
   return { params, map };
 }
 
-function buildOnlineForecastMap(rows) {
-  const headerIndex = findHeader(rows, ['SKU', 'Additional Qty Forecast (pcs)']);
-  if (headerIndex < 0) throw new Error('Additional Qty Forecast online headers not found');
+function buildOnlineForecastMap(rows, issues) {
+  const tab = 'Additional Qty Forecast online';
+  const headerIndex = requireHeader(rows, ['SKU', 'Additional Qty Forecast (pcs)'], tab);
 
   const params = {
     unit: 'weeks',
@@ -476,15 +514,15 @@ function buildOnlineForecastMap(rows) {
 
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'SKU');
-  const ltdIndex = columnIndex(header, 'Kebutuhan Lead Time (pcs)');
-  const ssIndex = columnIndex(header, 'Safety Stock (pcs)');
-  const minIndex = columnIndex(header, 'Stok Minimum (pcs)');
-  const maxIndex = columnIndex(header, 'Stok Maksimum (pcs)');
-  const statusIndex = columnIndex(header, 'Status Stok');
+  const ltdIndex = optionalColumn(header, 'Kebutuhan Lead Time (pcs)', tab, issues);
+  const ssIndex = optionalColumn(header, 'Safety Stock (pcs)', tab, issues);
+  const minIndex = optionalColumn(header, 'Stok Minimum (pcs)', tab, issues);
+  const maxIndex = optionalColumn(header, 'Stok Maksimum (pcs)', tab, issues);
+  const statusIndex = optionalColumn(header, 'Status Stok', tab, issues);
   const addQtyIndex = columnIndex(header, 'Additional Qty Forecast (pcs)');
-  const orderValIndex = columnIndex(header, 'Estimasi Nilai Order (Rp)');
-  const qtyPerCtnIndex = columnIndex(header, 'Qty / Karton (pcs)');
-  const addCtnIndex = columnIndex(header, 'Additional Qty (Karton)');
+  const orderValIndex = optionalColumn(header, 'Estimasi Nilai Order (Rp)', tab, issues);
+  const qtyPerCtnIndex = optionalColumn(header, 'Qty / Karton (pcs)', tab, issues);
+  const addCtnIndex = optionalColumn(header, 'Additional Qty (Karton)', tab, issues);
 
   const map = new Map();
   for (const row of rows.slice(headerIndex + 1)) {
@@ -508,7 +546,7 @@ function buildOnlineForecastMap(rows) {
   return { params, map };
 }
 
-function buildActiveSkuMap(rows) {
+function buildActiveSkuMap(rows, tab) {
   let headerIndex = findHeader(rows, ['SKU', 'Status Barang']);
   let skuColumnName = 'SKU';
   let statusColumnName = 'Status Barang';
@@ -540,7 +578,7 @@ function buildActiveSkuMap(rows) {
     statusColumnName = 'Note';
   }
 
-  if (headerIndex < 0) throw new Error('Active SKU headers not found');
+  if (headerIndex < 0) requireHeader(rows, ['SKU', 'STATUS'], tab);
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, skuColumnName);
   const statusIndex = columnIndex(header, statusColumnName);
@@ -579,12 +617,12 @@ function activeStatusFields(activeInfo) {
   };
 }
 
-function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows) {
+function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
   let clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'SKU Name', 'Expired date']);
   if (clusterHeaderIndex < 0) {
     clusterHeaderIndex = findHeader(clusteringRows, ['SKU ID', 'Nama Barang', 'Kedaluwarsa']);
   }
-  if (clusterHeaderIndex < 0) throw new Error('Clustering Offline headers not found');
+  if (clusterHeaderIndex < 0) requireHeader(clusteringRows, ['SKU ID', 'SKU Name', 'Expired date'], 'Clustering');
   const clusterHeader = clusteringRows[clusterHeaderIndex];
   const firstColumn = (...names) => names.map(name => columnIndex(clusterHeader, name)).find(idx => idx >= 0) ?? -1;
   const clusterSku = firstColumn('SKU ID');
@@ -592,18 +630,18 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows) {
   const clusterExpiry = firstColumn('Expired date', 'Kedaluwarsa');
   const clusterAvailable = firstColumn('Ready Stock', 'Tersedia untuk Picking');
   const clusterStatus = firstColumn('Safelife', 'Status');
-  if ([clusterSku, clusterName, clusterExpiry, clusterAvailable].some(index => index < 0)) {
-    throw new Error('Clustering Offline required columns not found');
+  if (clusterAvailable < 0) {
+    throw new SheetError('Tab "Clustering": columns not found: Ready Stock', { code: 'missing_columns', tab: 'Clustering', columns: ['Ready Stock'] });
   }
+  if (clusterStatus < 0) addIssue(issues, { code: 'missing_column', tab: 'Clustering', column: 'Safelife' });
 
-  const salesHeaderIndex = findHeader(salesRows, ['SKU', 'PRODUCT DESCRIPTION']);
-  if (salesHeaderIndex < 0) throw new Error('Monthly sales headers not found');
+  const salesHeaderIndex = requireHeader(salesRows, ['SKU', 'PRODUCT DESCRIPTION'], 'Monthly sales');
   const salesHeader = salesRows[salesHeaderIndex];
   const salesSku = columnIndex(salesHeader, 'SKU');
   const salesName = columnIndex(salesHeader, 'PRODUCT DESCRIPTION');
-  const salesMonthlyAvg = columnIndex(salesHeader, 'Monthly AVG');
-  const salesOosFilter = columnIndex(salesHeader, 'OOS FILTER');
-  const salesSwcNote = columnIndex(salesHeader, 'SWC NOTE');
+  const salesMonthlyAvg = optionalColumn(salesHeader, 'Monthly AVG', 'Monthly sales', issues);
+  const salesOosFilter = optionalColumn(salesHeader, 'OOS FILTER', 'Monthly sales', issues);
+  const salesSwcNote = optionalColumn(salesHeader, 'SWC NOTE', 'Monthly sales', issues);
   const salesDataRows = salesRows.slice(salesHeaderIndex + 1).filter(row => String(row[salesSku] ?? '').trim());
   const closedMonthColumns = filledClosedMonthColumns(salesHeader, salesDataRows);
   const minHistoryMonths = Math.min(3, closedMonthColumns.length);
@@ -637,7 +675,7 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows) {
     });
   }
 
-  const activeSkuMap = buildActiveSkuMap(activeSkuRows);
+  const activeSkuMap = buildActiveSkuMap(activeSkuRows, 'Active SKU offline');
 
   const grouped = new Map();
   for (const row of clusteringRows.slice(clusterHeaderIndex + 1)) {
@@ -729,10 +767,11 @@ async function loadOfflineData() {
     fetchCsv(offlineForecastGid),
     fetchInTheWayMap('Offline'),
   ]);
-  const { minHistoryMonths, ...payload } = buildOfflineRecords(clusteringRows, salesRows, activeSkuRows);
+  const issues = [...inTheWay.issues];
+  const { minHistoryMonths, ...payload } = buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues);
   const costs = buildMasterCostMap(costRows);
-  const pareto = buildParetoMap(paretoRows);
-  const forecast = buildOfflineForecastMap(forecastRows);
+  const pareto = buildParetoMap(paretoRows, 'Pareto offline', issues);
+  const forecast = buildOfflineForecastMap(forecastRows, issues);
   const today = jakartaDay();
   payload.forecastParams = forecast.params;
   payload.records = payload.records.map(row => {
@@ -777,34 +816,50 @@ async function loadOfflineData() {
       additionalCtn: fc?.additionalCtn ?? null,
     };
   });
+  payload.issues = issues;
   return payload;
 }
 
 // Reads the "In the way" tab and sums qty per SKU for one channel.
 // Warehouse "offline'warehouse(PMA)" → Offline, "ID PMA warehouse" → Online.
+const inTheWayTab = 'IN THE WAY STOCK';
 function buildInTheWayMap(rows, channel) {
-  const headerIndex = findHeader(rows, ['Inventory SKU Number', 'Warehouse', 'In the way']);
-  if (headerIndex < 0) throw new Error('In the way headers not found');
+  const headerIndex = requireHeader(rows, ['Inventory SKU Number', 'Warehouse', 'In the way'], inTheWayTab);
   const header = rows[headerIndex];
   const skuIndex = columnIndex(header, 'Inventory SKU Number');
   const warehouseIndex = columnIndex(header, 'Warehouse');
   const qtyIndex = columnIndex(header, 'In the way');
-  const nameIndex = columnIndex(header, 'English Name');
   const map = new Map();
+  map.issues = [];
+  const nameIndex = optionalColumn(header, 'English Name', inTheWayTab, map.issues);
   map.names = new Map();
   map.skus = new Map();
+  const unknownWarehouses = new Map();
   for (const row of rows.slice(headerIndex + 1)) {
     const sku = skuKey(row[skuIndex]);
     if (!sku) continue;
     const warehouse = normalized(row[warehouseIndex]);
     const rowChannel = warehouse.includes('offline') ? 'Offline' : warehouse.includes('pma') ? 'Online' : null;
-    if (rowChannel !== channel) continue;
     const qty = parseIndonesianNumber(row[qtyIndex]);
     if (!Number.isFinite(qty) || qty <= 0) continue;
+    if (!rowChannel) {
+      const label = String(row[warehouseIndex] ?? '').trim() || '(kosong)';
+      unknownWarehouses.set(label, (unknownWarehouses.get(label) ?? 0) + 1);
+      continue;
+    }
+    if (rowChannel !== channel) continue;
     map.set(sku, (map.get(sku) ?? 0) + qty);
     const name = nameIndex >= 0 ? String(row[nameIndex] ?? '').trim() : '';
     if (name && !map.names.has(sku)) map.names.set(sku, name);
     if (!map.skus.has(sku)) map.skus.set(sku, String(row[skuIndex] ?? '').trim());
+  }
+  if (unknownWarehouses.size) {
+    addIssue(map.issues, {
+      code: 'unknown_warehouse',
+      tab: inTheWayTab,
+      count: [...unknownWarehouses.values()].reduce((sum, n) => sum + n, 0),
+      values: [...unknownWarehouses.keys()].slice(0, 5),
+    });
   }
   return map;
 }
@@ -815,7 +870,14 @@ async function fetchInTheWayMap(channel) {
     return buildInTheWayMap(await fetchCsv(inTheWayGid, onlineSpreadsheetId), channel);
   } catch (error) {
     console.warn('In the way unavailable:', error.message);
-    return new Map();
+    const empty = new Map();
+    empty.issues = [{
+      code: 'itw_unavailable',
+      tab: inTheWayTab,
+      columns: error.issue?.columns ?? null,
+      detail: error.issue ? null : String(error.message || error),
+    }];
+    return empty;
   }
 }
 
@@ -848,20 +910,21 @@ function applyInTheWayToForecast(fc, inTheWayQty) {
 // SKUs with stock > 0 are included, plus SKUs with stock 0 that have qty in the way.
 // SKUs that are only in the "In the way" tab get a minimal row built from that tab. Expiry batches come from the
 // "Semua tanggal ED dan qty" column, e.g. "29/03/2027 (1 pcs) · 08/01/2028 (1 pcs)".
-function buildOnlineInventoryRows(rows, inTheWay = new Map(), today = jakartaDay()) {
-  const headerIndex = findHeader(rows, ['SKU', 'Nama produk', 'Stok (pcs)', 'Semua tanggal ED dan qty']);
-  if (headerIndex < 0) throw new Error('SWC Online inventory headers not found');
+function buildOnlineInventoryRows(rows, inTheWay = new Map(), today = jakartaDay(), issues = []) {
+  const tab = 'SWC Online';
+  const headerIndex = requireHeader(rows, ['SKU', 'Nama produk', 'Stok (pcs)', 'Semua tanggal ED dan qty'], tab);
   const header = rows[headerIndex];
   const col = name => columnIndex(header, name);
   const skuIndex = col('SKU');
   const nameIndex = col('Nama produk');
   const stockIndex = col('Stok (pcs)');
-  const riskIndex = col('Risiko (pcs)');
-  const statusIndex = col('Status');
+  const riskIndex = optionalColumn(header, 'Risiko (pcs)', tab, issues);
+  const statusIndex = optionalColumn(header, 'Status', tab, issues);
   const expiriesIndex = col('Semua tanggal ED dan qty');
-  const undatedIndex = col('Tanpa ED (pcs)');
+  const undatedIndex = optionalColumn(header, 'Tanpa ED (pcs)', tab, issues);
   const records = [];
   const seen = new Set();
+  const unreadableExpiry = [];
   for (const row of rows.slice(headerIndex + 1)) {
     const sku = String(row[skuIndex] ?? '').trim();
     if (!sku || seen.has(skuKey(sku))) continue;
@@ -871,7 +934,9 @@ function buildOnlineInventoryRows(rows, inTheWay = new Map(), today = jakartaDay
     seen.add(skuKey(sku));
     const expiries = [];
     const batchPattern = /(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\(([\d.,]+)\s*pcs\)/g;
-    for (const match of String(row[expiriesIndex] ?? '').matchAll(batchPattern)) {
+    const expiryText = String(row[expiriesIndex] ?? '').trim();
+    if (expiryText && expiryText !== '-' && expiryText !== '—' && !expiryText.match(batchPattern)) unreadableExpiry.push(sku);
+    for (const match of expiryText.matchAll(batchPattern)) {
       const ms = Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
       const qty = parseIndonesianNumber(match[4]);
       if (!Number.isFinite(ms) || !Number.isFinite(qty) || qty <= 0) continue;
@@ -912,6 +977,9 @@ function buildOnlineInventoryRows(rows, inTheWay = new Map(), today = jakartaDay
       incomplete: true,
     });
   }
+  if (unreadableExpiry.length) {
+    addIssue(issues, { code: 'unreadable_expiry', tab, count: unreadableExpiry.length, examples: unreadableExpiry.slice(0, 5) });
+  }
   if (!records.length) throw new Error('SWC Online returned no SKUs with stock');
   return records.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
 }
@@ -926,13 +994,14 @@ async function loadOnlineData() {
     fetchCsv(activeSkuOnlineGid, onlineSpreadsheetId),
     fetchInTheWayMap('Online'),
   ]);
-  const rows = buildOnlineInventoryRows(summaryRows, inTheWay);
+  const issues = [...inTheWay.issues];
+  const rows = buildOnlineInventoryRows(summaryRows, inTheWay, jakartaDay(), issues);
   const costs = buildMasterCostMap(costRows);
   const averages = buildOnlineAverageMap(summaryRows);
-  const pareto = buildParetoMap(paretoRows);
+  const pareto = buildParetoMap(paretoRows, 'PARETO STATUS', issues);
   const skuCategories = buildSkuCategoryMap(categoryRows);
-  const forecast = buildOnlineForecastMap(forecastRows);
-  const activeSkuMap = buildActiveSkuMap(activeSkuRows);
+  const forecast = buildOnlineForecastMap(forecastRows, issues);
+  const activeSkuMap = buildActiveSkuMap(activeSkuRows, 'ACTIVE SKU ONLINE');
   const enriched = rows.map(row => {
     const key = skuKey(row.sku);
     const paretoEntry = pareto.get(key);
@@ -976,6 +1045,7 @@ async function loadOnlineData() {
   return {
     forecastParams: forecast.params,
     records: enriched,
+    issues,
   };
 }
 

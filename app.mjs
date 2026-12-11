@@ -130,6 +130,18 @@ const translations = {
     swc_note_filter: 'SWC Note',
     all_swc_notes: 'Semua SWC Note',
     stale_suffix: ' · Data lama (sinkronisasi gagal)',
+    issues_suffix: ' · Ada peringatan data',
+    issues_title: 'Data spreadsheet perlu dicek',
+    issues_more: '+{count} peringatan lainnya',
+    issue_missing_column: 'Tab "{tab}": kolom "{column}" tidak ditemukan. Isi kolom ini tampil kosong sampai nama kolomnya dikembalikan.',
+    issue_missing_columns_fatal: 'Tab "{tab}": kolom {columns} tidak ditemukan, jadi data {channel} tidak bisa dimuat. Cek nama kolomnya di spreadsheet.',
+    issue_missing_columns_stale: 'Tab "{tab}": kolom {columns} tidak ditemukan. Yang tampil adalah data {channel} terakhir yang berhasil dimuat.',
+    issue_sync_failed_fatal: 'Data {channel} gagal dimuat dari Google Sheets ({detail}). Pastikan spreadsheet masih bisa dibuka oleh siapa pun yang punya link.',
+    issue_sync_failed_stale: 'Data {channel} gagal diperbarui dari Google Sheets ({detail}). Yang tampil adalah data terakhir yang berhasil dimuat.',
+    issue_itw_columns: 'Tab "{tab}": kolom {columns} tidak ditemukan. Qty in the way dianggap 0 dan Additional Qty tidak dikurangi.',
+    issue_itw_unavailable: 'Tab "{tab}" tidak bisa dibaca ({detail}). Qty in the way dianggap 0 dan Additional Qty tidak dikurangi.',
+    issue_unknown_warehouse: 'Tab "{tab}": {count} baris punya Warehouse yang tidak dikenali ({values}), jadi qty-nya tidak dihitung. Nama Warehouse harus mengandung "offline" (Offline) atau "pma" (Online).',
+    issue_unreadable_expiry: 'Tab "{tab}": {count} SKU punya tanggal ED yang tidak terbaca (contoh: {examples}), jadi risiko expired-nya tidak dihitung. Format yang benar: dd/mm/yyyy (xxx pcs).',
     cover_0_30: '≤ 30 hari',
     cover_31_90: '31–90 hari',
     cover_91_180: '91–180 hari',
@@ -384,6 +396,18 @@ const translations = {
     swc_note_filter: 'SWC Note',
     all_swc_notes: 'All SWC notes',
     stale_suffix: ' · Stale data (sync failed)',
+    issues_suffix: ' · Data warnings',
+    issues_title: 'Spreadsheet data needs checking',
+    issues_more: '+{count} more warnings',
+    issue_missing_column: 'Tab "{tab}": column "{column}" not found. Its values show as blank until the column name is restored.',
+    issue_missing_columns_fatal: 'Tab "{tab}": column {columns} not found, so {channel} data cannot be loaded. Check the column names in the spreadsheet.',
+    issue_missing_columns_stale: 'Tab "{tab}": column {columns} not found. Showing the last {channel} data that loaded successfully.',
+    issue_sync_failed_fatal: '{channel} data could not be loaded from Google Sheets ({detail}). Make sure the spreadsheet is still viewable by anyone with the link.',
+    issue_sync_failed_stale: '{channel} data could not be refreshed from Google Sheets ({detail}). Showing the last data that loaded successfully.',
+    issue_itw_columns: 'Tab "{tab}": column {columns} not found. Qty in the way is treated as 0 and Additional Qty is not reduced.',
+    issue_itw_unavailable: 'Tab "{tab}" could not be read ({detail}). Qty in the way is treated as 0 and Additional Qty is not reduced.',
+    issue_unknown_warehouse: 'Tab "{tab}": {count} row(s) have an unrecognized Warehouse ({values}), so their qty is not counted. The Warehouse name must contain "offline" (Offline) or "pma" (Online).',
+    issue_unreadable_expiry: 'Tab "{tab}": {count} SKU(s) have an expiry date that cannot be read (e.g. {examples}), so their expiry risk is not counted. The correct format is dd/mm/yyyy (xxx pcs).',
     cover_0_30: '≤ 30 days',
     cover_31_90: '31–90 days',
     cover_91_180: '91–180 days',
@@ -575,6 +599,94 @@ let lastSyncAt = null;
 let staleData = false;
 const syncTimes = { offline: null, online: null };
 const staleChannels = { offline: false, online: false };
+// Sheet problems reported by the server, per channel: warnings sent with the data,
+// plus the reason a sync failed (fatal when nothing loaded, otherwise stale data is shown).
+const dataIssues = {
+  offline: { issues: [], syncIssue: null, fatal: false },
+  online: { issues: [], syncIssue: null, fatal: false },
+};
+
+function readSyncIssueHeader(response) {
+  const header = response.headers.get('X-Sync-Issue');
+  if (!header) return null;
+  try {
+    return JSON.parse(decodeURIComponent(header));
+  } catch {
+    return null;
+  }
+}
+
+async function failedResponseIssue(response) {
+  const body = await response.json().catch(() => null);
+  return body?.issue ?? { code: 'sync_failed', detail: 'HTTP ' + response.status };
+}
+
+function issueText(issue, channelLabel, fatal) {
+  const quoteList = values => (values ?? []).map(value => '"' + value + '"').join(', ');
+  const fill = (key, params) => Object.entries(params)
+    .reduce((text, [name, value]) => text.split('{' + name + '}').join(String(value ?? '')), t(key));
+  const base = { tab: issue.tab, channel: channelLabel };
+  switch (issue.code) {
+    case 'missing_column':
+      return fill('issue_missing_column', { ...base, column: issue.column });
+    case 'missing_columns':
+      return fill(fatal ? 'issue_missing_columns_fatal' : 'issue_missing_columns_stale', { ...base, columns: quoteList(issue.columns) });
+    case 'itw_unavailable':
+      return issue.columns
+        ? fill('issue_itw_columns', { ...base, columns: quoteList(issue.columns) })
+        : fill('issue_itw_unavailable', { ...base, detail: issue.detail });
+    case 'unknown_warehouse':
+      return fill('issue_unknown_warehouse', { ...base, count: number.format(issue.count), values: quoteList(issue.values) });
+    case 'unreadable_expiry':
+      return fill('issue_unreadable_expiry', { ...base, count: number.format(issue.count), examples: (issue.examples ?? []).join(', ') });
+    default:
+      return fill(fatal ? 'issue_sync_failed_fatal' : 'issue_sync_failed_stale', { ...base, detail: issue.detail ?? issue.code });
+  }
+}
+
+function collectIssueMessages() {
+  const messages = new Map();
+  for (const [key, label] of [['online', 'Online'], ['offline', 'Offline']]) {
+    const state = dataIssues[key];
+    const items = [
+      ...(state.syncIssue ? [{ issue: state.syncIssue, fatal: state.fatal }] : []),
+      ...state.issues.map(issue => ({ issue, fatal: false })),
+    ];
+    for (const { issue, fatal } of items) {
+      const text = issueText(issue, label, fatal);
+      const entry = messages.get(text) ?? { text, channels: [], fatal: false };
+      if (!entry.channels.includes(label)) entry.channels.push(label);
+      entry.fatal = entry.fatal || fatal;
+      messages.set(text, entry);
+    }
+  }
+  return [...messages.values()].sort((a, b) => Number(b.fatal) - Number(a.fatal));
+}
+
+const maxIssueLines = 6;
+function renderDataIssues() {
+  const panel = document.getElementById('data-issues');
+  const list = document.getElementById('data-issues-list');
+  if (!panel || !list) return;
+  const messages = collectIssueMessages();
+  panel.hidden = messages.length === 0;
+  panel.classList.toggle('is-fatal', messages.some(message => message.fatal));
+  list.replaceChildren();
+  for (const message of messages.slice(0, maxIssueLines)) {
+    const item = document.createElement('li');
+    const channel = document.createElement('span');
+    channel.className = 'data-issues-channel';
+    channel.textContent = message.channels.join(' & ');
+    item.append(channel, document.createTextNode(' ' + message.text));
+    list.append(item);
+  }
+  if (messages.length > maxIssueLines) {
+    const more = document.createElement('li');
+    more.className = 'data-issues-more';
+    more.textContent = t('issues_more').replace('{count}', number.format(messages.length - maxIssueLines));
+    list.append(more);
+  }
+}
 
 function recordSyncTime(key, response) {
   const header = response.headers.get('X-Data-Fetched-At');
@@ -1014,6 +1126,7 @@ function paretoLabel(value) {
 }
 
 function updateSyncStatus() {
+  renderDataIssues();
   syncStatus.classList.remove('is-ready', 'is-error', 'is-stale');
   if (offlineState === 'loading' || onlineState === 'loading') {
     syncStatus.textContent = t('syncing_data');
@@ -1026,6 +1139,11 @@ function updateSyncStatus() {
   }
   if (staleData) {
     syncStatus.textContent = t('synced_at').replace('{time}', syncDate.format(lastSyncAt ?? new Date())) + t('stale_suffix');
+    syncStatus.classList.add('is-stale');
+    return;
+  }
+  if (dataIssues.offline.issues.length || dataIssues.online.issues.length) {
+    syncStatus.textContent = t('synced_at').replace('{time}', syncDate.format(lastSyncAt ?? new Date())) + t('issues_suffix');
     syncStatus.classList.add('is-stale');
     return;
   }
@@ -2712,9 +2830,14 @@ draw();
 async function refreshOffline(forceRefresh = false) {
   try {
     const response = await fetch('/api/offline' + (forceRefresh ? '?refresh=1' : ''), { cache: 'no-store' });
-    if (!response.ok) throw new Error('Offline sheet unavailable');
+    if (!response.ok) throw Object.assign(new Error('Offline sheet unavailable'), { issue: await failedResponseIssue(response) });
     const payload = await response.json();
     if (!Array.isArray(payload.records)) throw new Error('Offline sheet returned invalid data');
+    dataIssues.offline = {
+      issues: Array.isArray(payload.issues) ? payload.issues : [],
+      syncIssue: readSyncIssueHeader(response),
+      fatal: false,
+    };
     offlineForecastParams = payload.forecastParams ?? null;
     offlineRecords = portfolio(payload.records);
     updateSwcNoteOptions();
@@ -2726,6 +2849,7 @@ async function refreshOffline(forceRefresh = false) {
     console.error(error);
     offlineRecords = [];
     offlineState = 'error';
+    dataIssues.offline = { issues: [], syncIssue: error.issue ?? { code: 'sync_failed', detail: error.message }, fatal: true };
   }
   updateSyncStatus();
   mergeRecords();
@@ -2734,10 +2858,15 @@ async function refreshOffline(forceRefresh = false) {
 async function refreshOnline(forceRefresh = false) {
   try {
     const response = await fetch('/api/online' + (forceRefresh ? '?refresh=1' : ''), { cache: 'no-store' });
-    if (!response.ok) throw new Error('Feed unavailable');
+    if (!response.ok) throw Object.assign(new Error('Feed unavailable'), { issue: await failedResponseIssue(response) });
     const payload = await response.json();
     const rows = Array.isArray(payload) ? payload : payload.records;
     if (!Array.isArray(rows)) throw new Error('Online feed returned invalid data');
+    dataIssues.online = {
+      issues: Array.isArray(payload.issues) ? payload.issues : [],
+      syncIssue: readSyncIssueHeader(response),
+      fatal: false,
+    };
     onlineForecastParams = Array.isArray(payload) ? null : (payload.forecastParams ?? null);
     const today = jakartaDay();
     onlineRecords = rows.map(row => {
@@ -2767,6 +2896,7 @@ async function refreshOnline(forceRefresh = false) {
     onlineRecords = [];
     onlineReportsExpired = false;
     onlineState = 'error';
+    dataIssues.online = { issues: [], syncIssue: error.issue ?? { code: 'sync_failed', detail: error.message }, fatal: true };
   }
   updateSyncStatus();
   mergeRecords();
