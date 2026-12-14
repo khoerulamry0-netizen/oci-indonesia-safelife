@@ -630,10 +630,12 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
   const clusterExpiry = firstColumn('Expired date', 'Kedaluwarsa');
   const clusterAvailable = firstColumn('Ready Stock', 'Tersedia untuk Picking');
   const clusterStatus = firstColumn('Safelife', 'Status');
+  const clusterCode = firstColumn('Kode Produksi', 'Production Code', 'Batch Code');
   if (clusterAvailable < 0) {
     throw new SheetError('Tab "Clustering Offline New": columns not found: Ready Stock', { code: 'missing_columns', tab: 'Clustering Offline New', columns: ['Ready Stock'] });
   }
   if (clusterStatus < 0) addIssue(issues, { code: 'missing_column', tab: 'Clustering Offline New', column: 'Safelife' });
+  if (clusterCode < 0) addIssue(issues, { code: 'missing_column', tab: 'Clustering Offline New', column: 'Kode Produksi' });
 
   const salesHeaderIndex = requireHeader(salesRows, ['SKU', 'PRODUCT DESCRIPTION'], 'Stock cover offline');
   const salesHeader = salesRows[salesHeaderIndex];
@@ -692,7 +694,9 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
       channel: 'Offline',
       stock: 0,
       expiries: new Map(),
+      codesByExpiry: new Map(),
       undatedStock: 0,
+      undatedCodes: new Set(),
       monthlySales: salesInfo?.monthlySales ?? null,
       averageMonthlySales: salesInfo?.averageMonthlySales ?? null,
       completedSalesMonths: salesInfo?.completedSalesMonths ?? 0,
@@ -702,8 +706,18 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
     if (!group.name) group.name = String(row[clusterName] ?? '').trim();
     group.stock += qty;
     const expiry = parseExpiry(row[clusterExpiry]);
-    if (expiry) group.expiries.set(expiry, (group.expiries.get(expiry) ?? 0) + qty);
-    else group.undatedStock += qty;
+    // Production codes (Kode Produksi) are kept per expiry date; one date can hold several codes.
+    const code = clusterCode >= 0 ? String(row[clusterCode] ?? '').trim() : '';
+    if (expiry) {
+      group.expiries.set(expiry, (group.expiries.get(expiry) ?? 0) + qty);
+      if (code) {
+        if (!group.codesByExpiry.has(expiry)) group.codesByExpiry.set(expiry, new Set());
+        group.codesByExpiry.get(expiry).add(code);
+      }
+    } else {
+      group.undatedStock += qty;
+      if (code) group.undatedCodes.add(code);
+    }
     grouped.set(key, group);
   }
   if (!grouped.size) throw new Error('Clustering Offline returned no usable stock rows');
@@ -720,7 +734,8 @@ function buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues) {
       oosFilter: group.oosFilter,
       swcNote: group.swcNote,
       undatedStock: group.undatedStock,
-      expiries: [...group.expiries].map(([date, qty]) => ({ date, qty })),
+      undatedCodes: [...group.undatedCodes],
+      expiries: [...group.expiries].map(([date, qty]) => ({ date, qty, codes: [...(group.codesByExpiry.get(date) ?? [])] })),
       ...activeStatusFields(activeSkuMap.get(key)),
     };
   });

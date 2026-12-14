@@ -197,6 +197,7 @@ const translations = {
     online_source: 'Google Sheets · Online + Master Cost',
     offline_source: 'Google Sheets · Offline + Pareto Offline',
     without_expiry: 'Tanpa ED',
+    production_code: 'Kode produksi',
     unmapped: 'Belum dipetakan',
     today: 'hari ini',
     days_left: 'hari lagi',
@@ -466,6 +467,7 @@ const translations = {
     online_source: 'Google Sheets · Online + Master Cost',
     offline_source: 'Google Sheets · Offline + Pareto Offline',
     without_expiry: 'No expiry date',
+    production_code: 'Production code',
     unmapped: 'Not mapped',
     today: 'today',
     days_left: 'days left',
@@ -1468,10 +1470,19 @@ function visibleRecords() {
   });
 }
 
+function codeList(codes, limit = 3) {
+  if (!codes?.length) return '';
+  return codes.slice(0, limit).join(', ') + (codes.length > limit ? ' +' + (codes.length - limit) : '');
+}
+
+function codeSuffix(codes) {
+  return codes?.length ? ' · ' + t('production_code') + ' ' + codes.join(', ') : '';
+}
+
 function expiryText(record) {
   const labels = record.expiries.map(expiry =>
-    date.format(expiry.date) + ' · ' + number.format(expiry.qty) + ' pcs · ' + expiryRiskLabel(expiry));
-  if (record.undatedStock) labels.push(t('without_expiry') + ' · ' + number.format(record.undatedStock) + ' pcs');
+    date.format(expiry.date) + codeSuffix(expiry.codes) + ' · ' + number.format(expiry.qty) + ' pcs · ' + expiryRiskLabel(expiry));
+  if (record.undatedStock) labels.push(t('without_expiry') + codeSuffix(record.undatedCodes) + ' · ' + number.format(record.undatedStock) + ' pcs');
   return labels.join(' | ') || '—';
 }
 
@@ -1576,10 +1587,17 @@ function expiryRiskTone(expiry) {
   return expiry.riskQty > 0 ? 'is-risk' : 'is-safe';
 }
 
-function appendExpiry(list, label, qty, days, riskLabel, riskTone = 'is-neutral') {
+function appendExpiry(list, label, qty, days, riskLabel, riskTone = 'is-neutral', codes = []) {
   const entry = document.createElement('li');
   const dateLabel = document.createElement('strong');
   dateLabel.textContent = label;
+  if (codes.length) {
+    const code = document.createElement('span');
+    code.className = 'batch-code';
+    code.title = t('production_code') + ': ' + codes.join(', ');
+    code.textContent = codeList(codes);
+    dateLabel.append(' ', code);
+  }
   const detail = document.createElement('span');
   detail.className = 'batch-detail';
   detail.textContent = days === null
@@ -1608,9 +1626,10 @@ function expiryCell(row, record) {
       expiry.days < 0 ? null : expiry.days,
       expiry.days >= 0 && expiry.riskQty === 0 ? null : expiryRiskLabel(expiry),
       expiryRiskTone(expiry),
+      expiry.codes ?? [],
     );
   }
-  if (record.undatedStock) appendExpiry(list, t('without_expiry'), record.undatedStock, null);
+  if (record.undatedStock) appendExpiry(list, t('without_expiry'), record.undatedStock, null, null, 'is-neutral', record.undatedCodes ?? []);
   td.replaceChildren(list);
 }
 
@@ -2120,6 +2139,13 @@ function buildSkuSummaryText(record) {
   return lines.join('\n');
 }
 
+function drawerBatchCode(codes) {
+  const line = document.createElement('div');
+  line.className = 'drawer-batch-code';
+  line.textContent = t('production_code') + ': ' + codes.join(', ');
+  return line;
+}
+
 function addDrawerKpi(grid, label, value, toneClass = '', subText = '', subClass = '') {
   const card = document.createElement('div');
   card.className = 'drawer-kpi';
@@ -2325,6 +2351,7 @@ function openSkuDrawer(record, triggerEl = null) {
       badge.textContent = expiryRiskLabel(exp);
       top.append(dateStrong, badge);
       li.append(top);
+      if (exp.codes?.length) li.append(drawerBatchCode(exp.codes));
 
       if (exp.days >= 0 && exp.riskQty !== null) {
         const soldQty = Math.max(0, exp.qty - exp.riskQty);
@@ -2350,6 +2377,7 @@ function openSkuDrawer(record, triggerEl = null) {
       const li = document.createElement('li');
       li.className = 'drawer-batch-item';
       li.innerHTML = '<div class="drawer-batch-top"><strong>' + escapeHtml(t('without_expiry')) + ' · ' + escapeHtml(number.format(record.undatedStock)) + ' pcs</strong></div>';
+      if (record.undatedCodes?.length) li.append(drawerBatchCode(record.undatedCodes));
       list.append(li);
     }
     batchSection.append(list);

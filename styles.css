@@ -2059,6 +2059,26 @@ tbody tr:hover td.cover-cell {
   white-space: nowrap;
 }
 
+.batch-code {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--ink-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+.drawer-batch-code {
+  margin-top: 2px;
+  color: var(--ink-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+}
+
 .expiry-list .batch-detail {
   color: var(--muted);
   white-space: nowrap;

@@ -24,7 +24,7 @@ function batchesFromRecord(product, today) {
     const date = dateFromSheetValue(expiry.date);
     const qty = Number(expiry.qty);
     if (!date || !Number.isFinite(qty) || qty <= 0) continue;
-    batches.push([Math.round((date.getTime() - today) / dayMs), qty]);
+    batches.push([Math.round((date.getTime() - today) / dayMs), qty, expiry.codes ?? []]);
   }
   const undatedStock = Number(product.undatedStock ?? 0);
   if (Number.isFinite(undatedStock) && undatedStock > 0) batches.push([null, undatedStock]);
@@ -74,17 +74,21 @@ export function riskWithin(expiries, days) {
 
 export function summarize(product, today = jakartaDay()) {
   const quantitiesByDay = new Map();
+  const codesByDay = new Map();
   let undatedStock = 0;
   let stock = 0;
-  for (const [days, qty] of batchesFromRecord(product, today)) {
+  for (const [days, qty, codes = []] of batchesFromRecord(product, today)) {
     if (!Number.isFinite(qty) || qty <= 0 || (days !== null && !Number.isFinite(days))) continue;
     if (days === null || days >= 0) stock += qty;
     if (days === null) undatedStock += qty;
-    else quantitiesByDay.set(days, (quantitiesByDay.get(days) ?? 0) + qty);
+    else {
+      quantitiesByDay.set(days, (quantitiesByDay.get(days) ?? 0) + qty);
+      if (codes.length) codesByDay.set(days, [...new Set([...(codesByDay.get(days) ?? []), ...codes])]);
+    }
   }
   const sales = salesMetrics(product);
   const expiries = estimateExpiryRisk([...quantitiesByDay].map(([days, qty]) => ({
-    days, qty, date: new Date(today + days * dayMs),
+    days, qty, date: new Date(today + days * dayMs), codes: codesByDay.get(days) ?? [],
   })), sales?.daily);
   const daysLeft = expiries.find(expiry => expiry.days >= 0)?.days ?? null;
   const expiredStock = expiries.reduce((total, expiry) => total + (expiry.days < 0 ? expiry.qty : 0), 0);
@@ -107,5 +111,10 @@ export function filterPortfolio(products, channel, search) {
   const query = search.trim().toLowerCase();
   return products.filter(product =>
     (channel === 'all' || product.channel === channel) &&
-    (product.sku.toLowerCase().includes(query) || product.name.toLowerCase().includes(query)));
+    (product.sku.toLowerCase().includes(query) || product.name.toLowerCase().includes(query)
+      || (query && productionCodes(product).some(code => code.toLowerCase().includes(query)))));
+}
+
+export function productionCodes(product) {
+  return [...(product.expiries ?? []).flatMap(expiry => expiry.codes ?? []), ...(product.undatedCodes ?? [])];
 }
