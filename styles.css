@@ -1883,7 +1883,7 @@ tbody tr:hover td:first-child {
 }
 
 /* Column proportions tuned to fit cleanly at >=1280px without horizontal clipping */
-.col-product { min-width: 172px; }
+.col-product { min-width: 215px; }
 .col-expiry { min-width: 166px; }
 
 .numeric {
@@ -1917,6 +1917,65 @@ td.cover-cell {
 tbody tr:hover td.sales-cell,
 tbody tr:hover td.cover-cell {
   background: #f1f5f9;
+}
+
+.product-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.product-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.product-thumb {
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.product-thumb-sm {
+  width: 38px;
+  height: 38px;
+  margin-top: 1px;
+}
+
+.product-thumb-lg {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+}
+
+.product-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.product-thumb.is-placeholder {
+  background: var(--surface-subtle);
+  color: var(--subtle);
+}
+
+.drawer-media-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.drawer-media-row .product-meta {
+  margin-top: 0;
+  flex: 1;
+  min-width: 0;
 }
 
 .product strong {
@@ -2750,6 +2809,14 @@ tbody tr:hover td.cover-cell {
     justify-content: space-between;
     gap: 10px;
     margin-bottom: 6px;
+  }
+
+  .stock-card-ident {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
   }
 
   .stock-card-meta {

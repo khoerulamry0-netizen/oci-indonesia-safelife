@@ -1633,6 +1633,29 @@ function expiryCell(row, record) {
   td.replaceChildren(list);
 }
 
+function setThumbPlaceholder(el) {
+  el.classList.add('is-placeholder');
+  el.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
+}
+
+function createProductThumb(record, size = 'sm') {
+  const wrap = document.createElement('span');
+  wrap.className = 'product-thumb product-thumb-' + size;
+  if (record.imageUrl) {
+    const img = document.createElement('img');
+    img.src = record.imageUrl;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => setThumbPlaceholder(wrap), { once: true });
+    wrap.append(img);
+  } else {
+    setThumbPlaceholder(wrap);
+  }
+  return wrap;
+}
+
 function buildProductMeta(record) {
   const meta = document.createElement('div');
   meta.className = 'product-meta';
@@ -1725,12 +1748,17 @@ function appendStockCard(row, record) {
 
   const top = document.createElement('div');
   top.className = 'stock-card-top';
+  const ident = document.createElement('div');
+  ident.className = 'stock-card-ident';
   const title = document.createElement('h3');
   title.className = 'stock-card-title';
+  const thumbEl = product.querySelector('.product-thumb');
   const titleHeading = product.querySelector('strong');
   const metaRow = product.querySelector('.product-meta');
+  if (thumbEl) ident.append(thumbEl);
   if (titleHeading) title.append(titleHeading);
-  top.append(title, ...status.childNodes);
+  ident.append(title);
+  top.append(ident, ...status.childNodes);
   if (metaRow) metaRow.classList.add('stock-card-meta');
 
   const overview = document.createElement('dl');
@@ -2195,7 +2223,14 @@ function openSkuDrawer(record, triggerEl = null) {
     paretoInfo.textContent = 'Pareto ' + parts.join(' · ');
     metaTags.append(paretoInfo);
   }
-  drawerBody.append(metaTags);
+  if (record.imageUrl) {
+    const mediaRow = document.createElement('div');
+    mediaRow.className = 'drawer-media-row';
+    mediaRow.append(createProductThumb(record, 'lg'), metaTags);
+    drawerBody.append(mediaRow);
+  } else {
+    drawerBody.append(metaTags);
+  }
 
   const promo = promoRecommendation(record);
   if (promo) {
@@ -2594,9 +2629,15 @@ function draw() {
     const riskValue = pricedRiskValue(record);
 
     const product = cell(row, '', 'product');
+    const wrap = document.createElement('div');
+    wrap.className = 'product-cell';
+    const copy = document.createElement('div');
+    copy.className = 'product-copy';
     const title = document.createElement('strong');
     title.textContent = record.name;
-    product.append(title, buildProductMeta(record));
+    copy.append(title, buildProductMeta(record));
+    wrap.append(createProductThumb(record, 'sm'), copy);
+    product.append(wrap);
 
     cell(row, number.format(record.stock), 'numeric col-stock-cell');
     cell(

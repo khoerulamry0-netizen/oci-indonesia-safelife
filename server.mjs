@@ -44,7 +44,7 @@ function send(res, status, body, type = 'text/plain; charset=utf-8', headers = {
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:;",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: https:;",
   };
   res.writeHead(status, {
     'Content-Type': type,
@@ -351,6 +351,49 @@ function buildMasterCostMap(rows) {
   }
   if (!costs.size) throw new Error('Master Cost returned no usable rows');
   return costs;
+}
+
+function normalizeProductImageUrl(value) {
+  const text = String(value ?? '').trim();
+  if (!text || text === '-' || text === '—') return null;
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.hostname === 'drive.google.com') {
+    const fileMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
+    const id = fileMatch ? fileMatch[1] : url.searchParams.get('id');
+    if (id) return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w320';
+  }
+  return text;
+}
+
+function buildProductImageMap(rows) {
+  const candidates = ['FOTO PRODUCT', 'Foto Produk', 'Image URL', 'Image', 'Link Gambar'];
+  let headerIndex = -1;
+  let imageColName = '';
+  for (const name of candidates) {
+    headerIndex = findHeader(rows, ['SKU', name]);
+    if (headerIndex >= 0) {
+      imageColName = name;
+      break;
+    }
+  }
+  if (headerIndex < 0) return new Map();
+  const header = rows[headerIndex];
+  const skuIndex = columnIndex(header, 'SKU');
+  const imgIndex = columnIndex(header, imageColName);
+  const images = new Map();
+  for (const row of rows.slice(headerIndex + 1)) {
+    const sku = skuKey(row[skuIndex]);
+    if (!sku || images.has(sku)) continue;
+    const imageUrl = normalizeProductImageUrl(row[imgIndex]);
+    if (imageUrl) images.set(sku, imageUrl);
+  }
+  return images;
 }
 
 function buildSkuCategoryMap(rows) {
@@ -785,6 +828,7 @@ async function loadOfflineData() {
   const issues = [...inTheWay.issues];
   const { minHistoryMonths, ...payload } = buildOfflineRecords(clusteringRows, salesRows, activeSkuRows, issues);
   const costs = buildMasterCostMap(costRows);
+  const images = buildProductImageMap(costRows);
   const pareto = buildParetoMap(paretoRows, 'PARETO OFFLINE', issues);
   const forecast = buildOfflineForecastMap(forecastRows, issues);
   const today = jakartaDay();
@@ -814,6 +858,7 @@ async function loadOfflineData() {
         incomplete: true,
       } : {}),
       productCost: costs.get(key) ?? null,
+      imageUrl: images.get(key) ?? null,
       inTheWayQty: inTheWay.get(key) ?? null,
       paretoStatus: paretoEntry?.status ?? null,
       paretoContribution: paretoEntry?.contribution ?? null,
@@ -1012,6 +1057,7 @@ async function loadOnlineData() {
   const issues = [...inTheWay.issues];
   const rows = buildOnlineInventoryRows(summaryRows, inTheWay, jakartaDay(), issues);
   const costs = buildMasterCostMap(costRows);
+  const images = buildProductImageMap(costRows);
   const averages = buildOnlineAverageMap(summaryRows);
   const pareto = buildParetoMap(paretoRows, 'PARETO STATUS', issues);
   const skuCategories = buildSkuCategoryMap(categoryRows);
@@ -1035,6 +1081,7 @@ async function loadOnlineData() {
       isActive: activeFields.isActive,
       itemStatus: activeFields.itemStatus,
       productCost: costs.get(key) ?? null,
+      imageUrl: images.get(key) ?? null,
       inTheWayQty: inTheWay.get(key) ?? null,
       skuCategory: skuCategories.get(normalized(row.sku).toUpperCase()) ?? null,
       averageWeeklySales: weekly,
