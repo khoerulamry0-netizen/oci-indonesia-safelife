@@ -270,6 +270,8 @@ const translations = {
     fc_safety_stock: 'Safety Stock',
     fc_min_max_level: 'Min / Max Level',
     fc_qty_per_ctn: 'Qty / CTN',
+    zoom_image_aria: 'Perbesar foto produk',
+    zoom_image_error: 'Gambar tidak dapat dimuat. Pastikan izin folder Google Drive diset publik.',
   },
   en: {
     brand_title: 'Marketing Control',
@@ -540,6 +542,8 @@ const translations = {
     fc_safety_stock: 'Safety Stock',
     fc_min_max_level: 'Min / Max Level',
     fc_qty_per_ctn: 'Qty / CTN',
+    zoom_image_aria: 'Zoom product photo',
+    zoom_image_error: 'Unable to load image. Ensure Google Drive folder sharing is set to public.',
   },
 };
 
@@ -774,6 +778,13 @@ const drawerBody = getEl('drawer-body');
 const drawerClose = getEl('drawer-close');
 const drawerDone = getEl('drawer-done');
 const drawerCopy = getEl('drawer-copy');
+const imageZoomModal = getEl('image-zoom-modal');
+const imageZoomBackdrop = getEl('image-zoom-backdrop');
+const imageZoomClose = getEl('image-zoom-close');
+const imageZoomTitle = getEl('image-zoom-title');
+const imageZoomSku = getEl('image-zoom-sku');
+const imageZoomImg = getEl('image-zoom-img');
+const imageZoomError = getEl('image-zoom-error');
 const methodDialog = getEl('method-dialog');
 const methodOpenButtons = [
   getEl('method-open'),
@@ -827,6 +838,7 @@ function resetPagination() {
 }
 let activeDrawerRecord = null;
 let drawerOpener = null;
+let zoomOpener = null;
 let pendingCategory = '';
 let pendingSwcNote = '';
 let pendingProvision = '';
@@ -1639,16 +1651,31 @@ function setThumbPlaceholder(el) {
 }
 
 function createProductThumb(record, size = 'sm') {
-  const wrap = document.createElement('span');
+  const wrap = document.createElement(record.imageUrl ? 'button' : 'span');
   wrap.className = 'product-thumb product-thumb-' + size;
   if (record.imageUrl) {
+    wrap.type = 'button';
+    wrap.classList.add('is-zoomable');
+    wrap.setAttribute('aria-label', t('zoom_image_aria') + ': ' + record.name);
+    wrap.title = t('zoom_image_aria');
+    wrap.addEventListener('click', event => {
+      if (wrap.classList.contains('is-placeholder')) return;
+      event.stopPropagation();
+      openImageZoom(record, wrap);
+    });
     const img = document.createElement('img');
     img.src = record.imageUrl;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
-    img.addEventListener('error', () => setThumbPlaceholder(wrap), { once: true });
+    img.addEventListener('error', () => {
+      wrap.classList.remove('is-zoomable');
+      wrap.removeAttribute('title');
+      wrap.removeAttribute('aria-label');
+      wrap.tabIndex = -1;
+      setThumbPlaceholder(wrap);
+    }, { once: true });
     wrap.append(img);
   } else {
     setThumbPlaceholder(wrap);
@@ -2439,6 +2466,50 @@ function closeSkuDrawer() {
   drawerOpener = null;
 }
 
+function zoomedImageUrl(url) {
+  const text = String(url ?? '').trim();
+  if (!text) return '';
+  try {
+    const parsed = new URL(text);
+    if (parsed.hostname === 'drive.google.com' && parsed.pathname === '/thumbnail') {
+      parsed.searchParams.set('sz', 'w1200');
+      return parsed.toString();
+    }
+  } catch { /* fall through */ }
+  return text;
+}
+
+function openImageZoom(record, triggerEl = null) {
+  if (!record?.imageUrl || !imageZoomModal) return;
+  zoomOpener = triggerEl || document.activeElement;
+  imageZoomSku.textContent = record.sku;
+  imageZoomTitle.textContent = record.name;
+  imageZoomError.hidden = true;
+  imageZoomImg.hidden = false;
+  imageZoomImg.alt = record.name;
+  imageZoomImg.onerror = () => {
+    imageZoomImg.hidden = true;
+    imageZoomError.hidden = false;
+  };
+  imageZoomImg.src = zoomedImageUrl(record.imageUrl);
+  imageZoomModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  imageZoomClose.focus();
+}
+
+function closeImageZoom() {
+  if (!imageZoomModal || imageZoomModal.hidden) return;
+  imageZoomModal.hidden = true;
+  imageZoomImg.removeAttribute('src');
+  if (skuDrawer.hidden && !(filterToggle.getAttribute('aria-expanded') === 'true' && mobileInventory.matches)) {
+    document.body.style.overflow = '';
+  }
+  if (zoomOpener && typeof zoomOpener.focus === 'function') {
+    zoomOpener.focus();
+  }
+  zoomOpener = null;
+}
+
 function restockFilterValue() {
   if (channel === 'Offline') return 'ORDER NOW';
   return [...forecastStatusFilter.options].some(opt => opt.value === '__NEED_RESTOCK__') ? '__NEED_RESTOCK__' : '';
@@ -2744,6 +2815,8 @@ filterBackdrop?.addEventListener('click', () => setFiltersExpanded(false));
 drawerClose?.addEventListener('click', closeSkuDrawer);
 drawerDone?.addEventListener('click', closeSkuDrawer);
 skuDrawerBackdrop?.addEventListener('click', closeSkuDrawer);
+imageZoomClose?.addEventListener('click', closeImageZoom);
+imageZoomBackdrop?.addEventListener('click', closeImageZoom);
 
 drawerCopy?.addEventListener('click', async () => {
   if (!activeDrawerRecord) return;
@@ -2796,6 +2869,11 @@ showAllBtn?.addEventListener('click', () => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
+  if (imageZoomModal && !imageZoomModal.hidden) {
+    event.preventDefault();
+    closeImageZoom();
+    return;
+  }
   if (skuDrawer && !skuDrawer.hidden) {
     event.preventDefault();
     closeSkuDrawer();

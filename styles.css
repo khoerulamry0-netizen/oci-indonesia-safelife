@@ -1966,6 +1966,121 @@ tbody tr:hover td.cover-cell {
   color: var(--subtle);
 }
 
+button.product-thumb {
+  padding: 0;
+  font: inherit;
+  appearance: none;
+}
+
+.product-thumb.is-zoomable {
+  cursor: zoom-in;
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.product-thumb.is-zoomable:hover,
+.product-thumb.is-zoomable:focus-visible {
+  border-color: var(--brand-700);
+  box-shadow: 0 0 0 2px rgba(136, 38, 83, 0.16);
+  transform: scale(1.04);
+  outline: none;
+}
+
+.image-zoom-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.image-zoom-modal[hidden] {
+  display: none;
+}
+
+.image-zoom-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.image-zoom-card {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100%);
+  max-height: 88dvh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.image-zoom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.image-zoom-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.image-zoom-copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.image-zoom-stage {
+  padding: 16px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  overflow: auto;
+}
+
+.image-zoom-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.image-zoom-stage img[hidden],
+.image-zoom-error[hidden] {
+  display: none;
+}
+
+.image-zoom-error {
+  margin: 0;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+  max-width: 340px;
+  line-height: 1.5;
+}
+
 .drawer-media-row {
   display: flex;
   align-items: center;
