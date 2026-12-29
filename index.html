@@ -74,7 +74,7 @@
         </button>
         <button type="button" id="export-excel" class="btn btn-secondary">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span data-i18n="export_excel">Export Excel</span>
+          <span data-i18n="export_excel">Ekspor Excel</span>
         </button>
       </div>
     </section>
@@ -93,12 +93,12 @@
       <article class="stat stat-value-highlight is-clickable" id="stat-card-value" role="button" tabindex="0">
         <span class="stat-label" data-i18n="at_risk_value">Modal risiko expired</span>
         <strong class="stat-value" id="risk-value-count">—</strong>
-        <small class="stat-sub" data-i18n="cost_times_risk">product cost × qty risiko</small>
+        <small class="stat-sub" data-i18n="cost_times_risk">HPP × qty risiko</small>
       </article>
       <article class="stat stat-neutral" id="stat-card-stock-value">
         <span class="stat-label" data-i18n="total_stock_value">Total nilai stok</span>
         <strong class="stat-value" id="stock-value-count">—</strong>
-        <small class="stat-sub" data-i18n="cost_times_stock">product cost × stok tersedia</small>
+        <small class="stat-sub" data-i18n="cost_times_stock">HPP × stok tersedia</small>
       </article>
       <article class="stat stat-risk-ratio" id="stat-card-risk-ratio">
         <span class="stat-label" data-i18n="risk_ratio">Persentase risiko</span>
@@ -129,7 +129,7 @@
           <small class="forecast-metric-sub" id="fc-qty-sub"></small>
         </button>
         <button type="button" class="forecast-metric" id="fc-overstock">
-          <span class="forecast-metric-label" data-i18n="fc_overstock_label">Overstock (&gt; Max Level)</span>
+          <span class="forecast-metric-label" data-i18n="fc_overstock_label">Stok berlebih (&gt; level maks)</span>
           <strong class="forecast-metric-value is-overstock" id="fc-overstock-count">0 SKU</strong>
         </button>
       </div>
@@ -156,8 +156,8 @@
               <button type="button" class="quick-pill" data-quick="ed30" aria-pressed="false"><span data-i18n="quick_ed_30">ED ≤ 30h</span><span class="pill-count" data-pill-count="ed30"></span></button>
               <button type="button" class="quick-pill" data-quick="ed90" aria-pressed="false"><span data-i18n="quick_ed_90">ED ≤ 90h</span><span class="pill-count" data-pill-count="ed90"></span></button>
               <button type="button" class="quick-pill" data-quick="ed180" aria-pressed="false"><span data-i18n="quick_ed_180">ED ≤ 180h</span><span class="pill-count" data-pill-count="ed180"></span></button>
-              <button type="button" class="quick-pill" data-quick="active" aria-pressed="false" hidden><span data-i18n="quick_active">Active</span><span class="pill-count" data-pill-count="active"></span></button>
-              <button type="button" class="quick-pill" data-quick="inactive" aria-pressed="false" hidden><span data-i18n="quick_inactive">Inactive</span><span class="pill-count" data-pill-count="inactive"></span></button>
+              <button type="button" class="quick-pill" data-quick="active" aria-pressed="false" hidden><span data-i18n="quick_active">Aktif</span><span class="pill-count" data-pill-count="active"></span></button>
+              <button type="button" class="quick-pill" data-quick="inactive" aria-pressed="false" hidden><span data-i18n="quick_inactive">Tidak aktif</span><span class="pill-count" data-pill-count="inactive"></span></button>
               <button type="button" class="quick-pill" data-quick="pareto" aria-pressed="false"><span data-i18n="quick_pareto">Pareto</span><span class="pill-count" data-pill-count="pareto"></span></button>
               <button type="button" class="quick-pill" data-quick="itw" aria-pressed="false"><span data-i18n="quick_itw">In the way</span><span class="pill-count" data-pill-count="itw"></span></button>
             </div>
@@ -235,14 +235,14 @@
             </label>
 
             <label class="filter-field">
-              <span data-i18n="stock_cover_filter">Stock cover</span>
+              <span data-i18n="stock_cover_filter">Ketahanan stok</span>
               <select id="stock-cover-filter">
                 <option value="" data-i18n="filter_all">Semua</option>
                 <option value="0-30" data-i18n="cover_0_30">≤ 30 hari</option>
                 <option value="31-90" data-i18n="cover_31_90">31–90 hari</option>
                 <option value="91-180" data-i18n="cover_91_180">91–180 hari</option>
                 <option value="180-plus" data-i18n="cover_180_plus">&gt; 180 hari</option>
-                <option value="unknown" data-i18n="cover_unknown">Tidak ada cover</option>
+                <option value="unknown" data-i18n="cover_unknown">Tidak ada data ketahanan stok</option>
               </select>
             </label>
 
@@ -257,17 +257,17 @@
               <span data-i18n="sku_status_filter">Status SKU</span>
               <select id="sku-status-filter">
                 <option value="" data-i18n="filter_all">Semua</option>
-                <option value="active" data-i18n="active_sku_only">Active &amp; New</option>
-                <option value="ACTIVE" data-i18n="status_active_exact">Active</option>
-                <option value="NEW" data-i18n="status_new_sku">New SKU</option>
-                <option value="inactive" data-i18n="inactive_sku_only">Inactive (Deleted / Discontinue)</option>
-                <option value="DISCONTINUE" data-i18n="status_discontinue">Discontinue</option>
-                <option value="DELETED" data-i18n="status_deleted">Deleted</option>
+                <option value="active" data-i18n="active_sku_only">Aktif &amp; baru</option>
+                <option value="ACTIVE" data-i18n="status_active_exact">Aktif</option>
+                <option value="NEW" data-i18n="status_new_sku">SKU baru</option>
+                <option value="inactive" data-i18n="inactive_sku_only">Tidak aktif (dihapus / dihentikan)</option>
+                <option value="DISCONTINUE" data-i18n="status_discontinue">Dihentikan</option>
+                <option value="DELETED" data-i18n="status_deleted">Dihapus</option>
               </select>
             </label>
 
             <label id="oos-filter-picker" class="filter-field" hidden>
-              <span data-i18n="oos_filter">OOS Filter</span>
+              <span data-i18n="oos_filter">Filter OOS</span>
               <select id="oos-filter" disabled>
                 <option value="" data-i18n="oos_available_only">Stok tersedia</option>
                 <option value="OOS" data-i18n="oos_only">OOS (Stok habis)</option>
@@ -300,9 +300,9 @@
               <span data-i18n="risk_value_filter">Nilai risiko</span>
               <select id="risk-value-filter">
                 <option value="" data-i18n="filter_all">Semua</option>
-                <option value="under-1m" data-i18n="risk_under_1m">&lt; IDR 1 juta</option>
-                <option value="1m-10m" data-i18n="risk_1m_10m">IDR 1–10 juta</option>
-                <option value="over-10m" data-i18n="risk_over_10m">&gt; IDR 10 juta</option>
+                <option value="under-1m" data-i18n="risk_under_1m">&lt; Rp 1 juta</option>
+                <option value="1m-10m" data-i18n="risk_1m_10m">Rp 1–10 juta</option>
+                <option value="over-10m" data-i18n="risk_over_10m">&gt; Rp 10 juta</option>
                 <option value="no-value" data-i18n="risk_no_value">Tidak ada nilai</option>
               </select>
             </label>
@@ -351,9 +351,9 @@
           </div>
 
           <div class="filter-panel-footer">
-            <button type="button" id="reset-filters" class="btn btn-ghost" data-i18n="reset_filters">Reset filter</button>
+            <button type="button" id="reset-filters" class="btn btn-ghost" data-i18n="reset_filters">Atur ulang filter</button>
             <div class="filter-panel-actions">
-              <button type="button" id="mobile-export-excel" class="btn btn-secondary mobile-only-export" data-i18n="export_excel">Export Excel</button>
+              <button type="button" id="mobile-export-excel" class="btn btn-secondary mobile-only-export" data-i18n="export_excel">Ekspor Excel</button>
               <button type="button" id="filter-apply" class="btn btn-primary" data-i18n="apply_filters">Selesai</button>
             </div>
           </div>
@@ -376,8 +376,8 @@
                 <th scope="col" rowspan="2" class="numeric col-stock is-sortable" data-sort="stock" data-i18n="available_stock">Stok<br>tersedia</th>
                 <th scope="col" rowspan="2" class="numeric col-risk-val is-sortable" data-sort="value" data-sort-dir="desc" aria-sort="descending" data-i18n="risk_value_idr">Nilai risiko expired<br>(Rp)</th>
                 <th scope="colgroup" colspan="3" class="group-header group-sales" data-i18n="average_sales">Rata-rata sales</th>
-                <th scope="colgroup" colspan="3" class="group-header group-cover">Stock cover</th>
-                <th scope="col" rowspan="2" class="col-expiry is-sortable" data-sort="days" data-i18n="expiry_date_qty">Expired date / qty</th>
+                <th scope="colgroup" colspan="3" class="group-header group-cover" data-i18n="stock_cover_filter">Ketahanan stok</th>
+                <th scope="col" rowspan="2" class="col-expiry is-sortable" data-sort="days" data-i18n="expiry_date_qty">Tanggal ED / qty</th>
                 <th scope="col" rowspan="2" class="numeric col-risk-qty is-sortable" data-sort="qty" data-i18n="expired_risk_pcs">Risiko expired<br>(pcs)</th>
                 <th scope="col" rowspan="2" class="col-status" data-i18n="risk_status">Status risiko</th>
               </tr>
@@ -424,7 +424,7 @@
       <div class="dialog-body">
         <div class="method-block">
           <h3 data-i18n="data_sources_title">Sumber data</h3>
-          <p data-i18n="inventory_description"><strong>Online:</strong> stok, tanggal ED dan rata-rata sales 13 minggu dari tab SWC Online; status SKU dari tab ACTIVE SKU ONLINE; status Pareto dari tab PARETO STATUS; kategori dari tab SKU Category; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast online.<br><strong>Offline:</strong> stok dan ED dari tab Clustering Offline New; Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline; status Pareto dari tab PARETO OFFLINE; Status Barang &amp; Provisi dari tab Active SKU offline; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast offline.<br><strong>Kedua channel:</strong> cost dari tab Master Cost; Qty in the way dari tab IN THE WAY STOCK (warehouse ID PMA untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.</p>
+          <p data-i18n="inventory_description"><strong>Online:</strong> stok, tanggal ED dan rata-rata sales 13 minggu dari tab SWC Online; status SKU dari tab ACTIVE SKU ONLINE; status Pareto dari tab PARETO STATUS; kategori dari tab SKU Category; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast online.<br><strong>Offline:</strong> stok dan ED dari tab Clustering Offline New; Monthly AVG, OOS FILTER &amp; SWC NOTE dari tab Stock cover offline; status Pareto dari tab PARETO OFFLINE; Status Barang &amp; Provisi dari tab Active SKU offline; rencana restock (khusus SKU aktif) dari tab Additional Qty Forecast offline.<br><strong>Kedua channel:</strong> HPP dari tab Master Cost; Qty in the way dari tab IN THE WAY STOCK (warehouse ID PMA untuk Online, offline warehouse untuk Offline). Additional Qty sudah dikurangi Qty in the way.</p>
         </div>
         <div class="method-block">
           <h3 data-i18n="batch_method_title">Estimasi per batch</h3>
